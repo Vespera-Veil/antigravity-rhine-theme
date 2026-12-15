@@ -1372,7 +1372,7 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
     : {};
 
   const imageKeys = new Set();
-  if (cfg.uiTheme && (cfg.chatBackground === 'diagonal' || cfg.chatBackground === 'random')) {
+  if (cfg.uiTheme && !cfg.compatMode && (cfg.chatBackground === 'diagonal' || cfg.chatBackground === 'random')) {
     imageKeys.add('barsLight');
     imageKeys.add('barsDark');
   }
@@ -1390,6 +1390,36 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
     const electron = require('electron');
     if (!electron || !electron.app) return;
 
+    // Non-invasive read-only tap on `agent:update-active-count` IPC so we know
+    // accurately when Antigravity AI agents start/finish without DOM scraping.
+    const trackedHubContents = new Set();
+    try {
+      if (electron.ipcMain && typeof electron.ipcMain.handle === 'function' && !electron.ipcMain.__agyRhineTapped) {
+        const origHandle = electron.ipcMain.handle.bind(electron.ipcMain);
+        electron.ipcMain.__agyRhineTapped = true;
+        electron.ipcMain.handle = function (channel, listener) {
+          if (channel === 'agent:update-active-count' && typeof listener === 'function') {
+            const wrapped = async function (event, count) {
+              try {
+                const n = Math.max(0, Number(count) || 0);
+                const pushJs = 'window.__AGY_RHINE_API__?.onAgentCount?.(' + n + ');';
+                const targets = new Set(trackedHubContents);
+                if (event && event.sender && !event.sender.isDestroyed?.()) targets.add(event.sender);
+                for (const wc of targets) {
+                  if (wc && !wc.isDestroyed?.()) {
+                    void wc.executeJavaScript(pushJs, true).catch(() => {});
+                  }
+                }
+              } catch (_) {}
+              return listener.apply(this, arguments);
+            };
+            return origHandle(channel, wrapped);
+          }
+          return origHandle.apply(this, arguments);
+        };
+      }
+    } catch (_) {}
+
     electron.app.on('web-contents-created', (_event, contents) => {
       try {
         if (!contents || typeof contents.getType !== 'function') return;
@@ -1398,9 +1428,12 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
         if (type === 'webview' || type === 'remote' || type === 'backgroundPage') return;
         if (electron.session && contents.session !== electron.session.defaultSession) return;
 
+        trackedHubContents.add(contents);
+        contents.once?.('destroyed', () => trackedHubContents.delete(contents));
+
         let cssKeys = [];
         let windowHooked = false;
-        const loadedBundles = { access: false, rhine: false };
+        const loadedBundles = { access: false, rhine: false, minigames: false };
 
         function attachTrayRestoreWatch() {
           if (windowHooked) return;
@@ -1494,13 +1527,21 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
             }
           } else if (message.startsWith('__AGY_RHINE_NEED_BUNDLE__')) {
             const kind = message.slice('__AGY_RHINE_NEED_BUNDLE__'.length).trim();
-            if (kind === 'access' || kind === 'rhine') {
+            if (kind === 'access' || kind === 'rhine' || kind === 'minigames') {
               void (async () => {
                 try {
                   if (contents.isDestroyed?.()) return;
                   if (!loadedBundles[kind]) {
-                    const cssName = kind === 'access' ? 'splash-access.css' : 'splash-rhine.css';
-                    const jsName = kind === 'access' ? 'splash-access.js' : 'splash-rhine.js';
+                    const cssName = kind === 'access'
+                      ? 'splash-access.css'
+                      : kind === 'rhine'
+                        ? 'splash-rhine.css'
+                        : 'minigames.css';
+                    const jsName = kind === 'access'
+                      ? 'splash-access.js'
+                      : kind === 'rhine'
+                        ? 'splash-rhine.js'
+                        : 'minigames.js';
                     const k = await contents.insertCSS(readSrcFile(cssName));
                     if (k) cssKeys.push(k);
                     await contents.executeJavaScript(readSrcFile(jsName), true);
@@ -1537,6 +1578,7 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
             cssKeys = [];
             loadedBundles.access = false;
             loadedBundles.rhine = false;
+            loadedBundles.minigames = false;
 
             const fastCache = Boolean(overlayActive && activeOverlay.isStartup);
             const needAccessBundle = willSplash && cfg.splashStyle === 'access';

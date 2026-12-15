@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/src/resume-fx.css">
   <link rel="stylesheet" href="/src/splash-access.css">
   <link rel="stylesheet" href="/src/splash-rhine.css">
+  <link rel="stylesheet" href="/src/minigames.css">
   <style>
     /* Stock Antigravity semantic tokens (mocked so toggling theme shows real before/after) */
     :root {
@@ -202,7 +203,7 @@
       <div class="mock-header">
         <div>
           <h1>Antigravity × 莱茵生命美术风格预览</h1>
-          <div class="mock-pill">RL-AGY/0.1 · TOKEN-FIRST THEME &amp; DUAL BOOT SPLASH</div>
+          <div class="mock-pill">RL-AGY/1.0 · RHINE LAB × OBSIDIAN × ENDFIELD · v1.0.0</div>
         </div>
         <div class="mock-btns" style="margin:0">
           <button class="mock-btn" id="btn-mode">切换深色 / 浅色</button>
@@ -240,6 +241,20 @@
             <button class="mock-btn" data-resume="glitch">故障闪切</button>
           </div>
         </div>
+
+        <div class="mock-card">
+          <h3>04 // LIVE TELEMETRY &amp; GAMES</h3>
+          <p style="margin:0;font-size:13px;color:var(--secondary-foreground);">v1.0.0 风格预设、AI 任务运行/完成遥测通知与摸鱼战术小游戏（Alt+Shift+G）。</p>
+          <div class="mock-btns">
+            <button class="mock-btn" id="btn-preset-endfield">终末地预设</button>
+            <button class="mock-btn" id="btn-preset-obsidian">黑曜石预设</button>
+            <button class="mock-btn" id="btn-compat">切换兼容模式</button>
+            <button class="mock-btn" id="btn-busy">模拟任务开始</button>
+            <button class="mock-btn" id="btn-done">模拟任务完成</button>
+            <button class="mock-btn primary" id="btn-td">源石防线 (塔防)</button>
+            <button class="mock-btn" id="btn-2048">源石 2048</button>
+          </div>
+        </div>
       </div>
 
       <div class="mock-composer">
@@ -252,6 +267,7 @@
   <script src="/src/defaults.js"></script>
   <script src="/src/splash-access.js"></script>
   <script src="/src/splash-rhine.js"></script>
+  <script src="/src/minigames.js"></script>
   <script>
     (async function () {
       let cfg = {};
@@ -269,7 +285,7 @@
 
       window.__AGY_RHINE_BOOT__ = {
         config: cfg,
-        appVersion: '2.35.2',
+        appVersion: '2.41.1',
         shouldPlaySplash: autoPlay,
         isPreview: true,
         assets: {
@@ -300,6 +316,22 @@
         document.querySelectorAll('[data-resume]').forEach(function (b) {
           b.onclick = function () { api.playResume(b.dataset.resume); };
         });
+        document.getElementById('btn-preset-endfield').onclick = function () {
+          api.updateConfig({ compatMode: false, uiTheme: true, base: 'endfield', accent: 'endfield', chatBackground: 'endfield' });
+        };
+        document.getElementById('btn-preset-obsidian').onclick = function () {
+          api.updateConfig({ compatMode: false, uiTheme: true, base: 'obsidian', accent: 'rhine', chatBackground: 'grid' });
+        };
+        document.getElementById('btn-compat').onclick = function () {
+          api.updateConfig({ compatMode: !api.getConfig().compatMode });
+        };
+        document.getElementById('btn-busy').onclick = function () { api.onAgentCount(1); };
+        document.getElementById('btn-done').onclick = function () {
+          api.onAgentCount(1);
+          setTimeout(function () { api.onAgentCount(0); }, 220);
+        };
+        document.getElementById('btn-td').onclick = function () { api.openGames('td'); };
+        document.getElementById('btn-2048').onclick = function () { api.openGames('2048'); };
       };
       document.body.appendChild(s);
     })();

@@ -35,6 +35,7 @@ const jsFiles = [
   'src/renderer.js',
   'src/splash-access.js',
   'src/splash-rhine.js',
+  'src/minigames.js',
   'scripts/asar-tool.mjs',
   'scripts/install.mjs',
   'scripts/uninstall.mjs',
@@ -54,17 +55,27 @@ check('config.json is valid and normalizes cleanly', () => {
   assert.equal(norm.identity, 'RHINE LAB');
   assert.equal(norm.identityId, '0001');
   assert.equal(norm.accessLevel, '3');
+  assert.equal(norm.rhineCode, 'RL-AGY/1.0');
   assert.equal(norm.splashStyle, 'access');
   assert.equal(norm.accent, 'rhine');
+  assert.equal(norm.compatMode, false);
+  assert.equal(norm.taskFeedback, true);
+  assert.equal(norm.taskSound, true);
+  assert.equal(norm.miniGameEnabled, true);
   const acc = resolveAccentColors(norm);
   assert.equal(acc.light, '#e46f24');
   assert.equal(acc.dark, '#f0893e');
 
+  const efAcc = resolveAccentColors({ accent: 'endfield' });
+  assert.equal(efAcc.light, '#c99700');
+  assert.equal(efAcc.dark, '#ffe100');
+
   // Bad inputs fall back safely
-  const bad = normalizeConfig({ splashStyle: 'invalid', speed: 999, accentColor: 'not-a-color' });
+  const bad = normalizeConfig({ splashStyle: 'invalid', speed: 999, accentColor: 'not-a-color', base: 'invalid' });
   assert.equal(bad.splashStyle, 'access');
   assert.equal(bad.speed, 3);
   assert.equal(bad.accentColor, '#e46f24');
+  assert.equal(bad.base, 'warm');
 });
 
 // 3. Assets presence
@@ -79,11 +90,18 @@ check('all audio and image assets exist and are non-empty', () => {
   }
 });
 
-// 4. CSS files check (scoped properly, non-empty)
-check('CSS stylesheets exist and contain expected selectors', () => {
+// 4. CSS & renderer v1.0.0 contract check
+check('CSS stylesheets and renderer contracts exist', () => {
   const theme = fs.readFileSync(path.join(ROOT, 'src', 'theme.css'), 'utf8');
   assert.ok(theme.includes('html[data-agy-rhine="1"]'));
-  assert.ok(theme.includes('#agy-rhine-panel'));
+  assert.ok(theme.includes('#agy-rhine-dock'));
+  assert.ok(theme.includes('#agy-rhine-toast'));
+  assert.ok(theme.includes('#agy-rhine-game-btn'));
+  assert.ok(theme.includes('data-agy-base="obsidian"'));
+  assert.ok(theme.includes('data-agy-base="endfield"'));
+  const gamesCss = fs.readFileSync(path.join(ROOT, 'src', 'minigames.css'), 'utf8');
+  assert.ok(gamesCss.includes('#agy-rhine-game'));
+  assert.ok(gamesCss.includes('.agyrg-td-hud'));
   const accessCss = fs.readFileSync(path.join(ROOT, 'src', 'splash-access.css'), 'utf8');
   assert.ok(accessCss.includes('#agy-startup-root'));
   assert.ok(!accessCss.includes('#dsh-startup-root'));
@@ -91,6 +109,10 @@ check('CSS stylesheets exist and contain expected selectors', () => {
   assert.ok(rhineCss.includes('#rhine-splash'));
   const resumeCss = fs.readFileSync(path.join(ROOT, 'src', 'resume-fx.css'), 'utf8');
   assert.ok(resumeCss.includes('.rl-resume'));
+  const renderer = fs.readFileSync(path.join(ROOT, 'src', 'renderer.js'), 'utf8');
+  assert.ok(renderer.includes('onAgentCount'));
+  assert.ok(renderer.includes('compatMode'));
+  assert.ok(renderer.includes('endfield'));
 });
 
 // 5. Real ASAR round-trip verification on an isolated temp copy (NEVER touches live Antigravity)

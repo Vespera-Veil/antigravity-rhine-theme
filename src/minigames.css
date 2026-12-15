@@ -1,0 +1,258 @@
+/* ============================================================================
+ * agy-rhine-theme — Rhine Lab × Endfield Tactical Mini-Game Suite (Lazy-loaded)
+ *   - Game 1: Originium Defense (源石防线 · 明日方舟轻量塔防)
+ *   - Game 2: Originium 2048 (源石矩阵 2048)
+ * ========================================================================== */
+
+#agy-rhine-game {
+  position: fixed;
+  right: 18px;
+  bottom: 54px;
+  z-index: 2147482650;
+  width: 452px;
+  max-width: calc(100vw - 32px);
+  background: color-mix(in srgb, var(--card, #1c1b19) 96%, transparent);
+  color: var(--foreground, #eceae4);
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 22%, transparent);
+  border-top: 2px solid var(--agy-rl-accent, #e46f24);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  font-family: var(--agy-rl-sans, "Bahnschrift", "PingFang SC", system-ui, sans-serif);
+  font-size: 12px;
+  user-select: none;
+  box-sizing: border-box;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  animation: agy-rl-game-in 220ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+#agy-rhine-game[hidden] { display: none !important; }
+#agy-rhine-game * { box-sizing: border-box; }
+@keyframes agy-rl-game-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.agyrg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground, #888) 14%, transparent);
+  cursor: move;
+}
+.agyrg-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: 12px;
+}
+.agyrg-title i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--agy-rl-accent, #e46f24);
+}
+.agyrg-tabs {
+  display: flex;
+  gap: 4px;
+}
+.agyrg-tab {
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
+  padding: 3px 9px;
+  font-size: 11px;
+  font-family: var(--agy-rl-mono, monospace);
+  cursor: pointer;
+  opacity: 0.7;
+}
+.agyrg-tab[data-on="1"] {
+  opacity: 1;
+  background: var(--agy-rl-accent, #e46f24);
+  border-color: var(--agy-rl-accent, #e46f24);
+  color: #141414;
+  font-weight: 700;
+}
+.agyrg-close {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 20%, transparent);
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  font-family: var(--agy-rl-mono, monospace);
+  margin-left: 6px;
+}
+.agyrg-close:hover {
+  border-color: var(--agy-rl-accent, #e46f24);
+  color: var(--agy-rl-accent, #e46f24);
+}
+
+.agyrg-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  background: color-mix(in srgb, var(--background, #151513) 72%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground, #888) 12%, transparent);
+}
+.agyrg-banner[data-state="busy"] {
+  color: var(--agy-rl-accent, #e46f24);
+}
+.agyrg-banner[data-state="done"] {
+  background: color-mix(in srgb, #5f9420 22%, var(--card, #1c1b19));
+  color: #8ce043;
+  cursor: pointer;
+}
+
+.agyrg-body {
+  padding: 12px 14px 13px;
+}
+.agyrg-pane[hidden] { display: none !important; }
+
+/* ── Originium Defense (Arknights-inspired Mini Tower Defense) ───────────── */
+.agyrg-td-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 11px;
+}
+.agyrg-td-stats {
+  display: flex;
+  gap: 12px;
+}
+.agyrg-td-stats b {
+  color: var(--agy-rl-accent, #e46f24);
+}
+.agyrg-td-ctrl {
+  display: flex;
+  gap: 5px;
+}
+.agyrg-mini-btn {
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 22%, transparent);
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-family: var(--agy-rl-mono, monospace);
+  cursor: pointer;
+}
+.agyrg-mini-btn:hover,
+.agyrg-mini-btn[data-on="1"] {
+  border-color: var(--agy-rl-accent, #e46f24);
+  color: var(--agy-rl-accent, #e46f24);
+}
+.agyrg-td-canvas {
+  display: block;
+  width: 424px;
+  max-width: 100%;
+  height: 256px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 16%, transparent);
+  background: #141413;
+  cursor: crosshair;
+}
+.agyrg-td-roster {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 9px;
+}
+.agyrg-unit {
+  background: color-mix(in srgb, var(--background, #151513) 75%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
+  color: inherit;
+  padding: 6px 5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 120ms ease;
+}
+.agyrg-unit:hover { border-color: var(--agy-rl-accent, #e46f24); }
+.agyrg-unit[data-sel="1"] {
+  border-color: var(--agy-rl-accent, #e46f24);
+  background: color-mix(in srgb, var(--agy-rl-accent, #e46f24) 16%, transparent);
+  transform: translateY(-1px);
+}
+.agyrg-unit-top {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+}
+.agyrg-unit-dp { color: var(--agy-rl-accent, #e46f24); }
+.agyrg-unit-name {
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.agyrg-unit-sub {
+  font-size: 9.5px;
+  opacity: 0.62;
+}
+.agyrg-td-selbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--background, #151513) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 14%, transparent);
+  font-size: 11px;
+  min-height: 32px;
+}
+
+/* ── Originium 2048 ──────────────────────────────────────────────────────── */
+.agyrg-2048-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 11px;
+}
+.agyrg-2048-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 10px;
+  background: #141413;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
+}
+.agyrg-2048-cell {
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--agy-rl-mono, monospace);
+  font-weight: 700;
+  font-size: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: #1e1e1c;
+  color: #f2f1ee;
+  transition: transform 90ms ease, background 120ms ease;
+}
+.agyrg-2048-cell[data-v="0"] { color: transparent; background: #1a1a18; }
+.agyrg-2048-cell[data-v="2"] { background: #e9e6dd; color: #181715; }
+.agyrg-2048-cell[data-v="4"] { background: #dcd6c8; color: #181715; }
+.agyrg-2048-cell[data-v="8"] { background: #f0ad7c; color: #181715; }
+.agyrg-2048-cell[data-v="16"] { background: #e46f24; color: #fff; }
+.agyrg-2048-cell[data-v="32"] { background: #c95214; color: #fff; }
+.agyrg-2048-cell[data-v="64"] { background: #a83b0c; color: #fff; }
+.agyrg-2048-cell[data-v="128"] { background: #ffe100; color: #141414; }
+.agyrg-2048-cell[data-v="256"] { background: #f5c400; color: #141414; }
+.agyrg-2048-cell[data-v="512"] { background: #5f9420; color: #fff; }
+.agyrg-2048-cell[data-v="1024"] { background: #2f6bd8; color: #fff; font-size: 16px; }
+.agyrg-2048-cell[data-v="2048"] { background: #ffffff; color: #141414; font-size: 16px; box-shadow: 0 0 12px var(--agy-rl-accent, #e46f24); }
+.agyrg-2048-tip {
+  margin-top: 8px;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 10px;
+  opacity: 0.62;
+  display: flex;
+  justify-content: space-between;
+}

@@ -1,11 +1,12 @@
 /* ============================================================================
- * agy-rhine-theme — Renderer Orchestrator
+ * agy-rhine-theme — Renderer Orchestrator (v1.0.0)
  * Handles:
- *   1. Live Rhine Lab theme token sync (auto-follows Antigravity Light/Dark)
+ *   1. Live Rhine Lab / Obsidian / Endfield theme token sync + Compat Mode
  *   2. Windows titleBarOverlay seamless sync during & after splash
  *   3. Dual startup splash launch (access interactive / rhine terminal)
- *   4. Window resume effects (scan / iris / glitch)
- *   5. Minimal corner badge + Alt+Shift+R live quick control drawer
+ *   4. Window resume effects (rhine / scan / iris / glitch) + 0fps idle gating
+ *   5. Live AI agent execution beam, toast, chime & mini-game bridge
+ *   6. Corner badges + 4-tab Rhine Dock workbench (Alt+Shift+R / Alt+Shift+G)
  * ========================================================================== */
 (function () {
   'use strict';
@@ -23,6 +24,7 @@
   var resolveAccentColors = D.resolveAccentColors || function () { return { light: '#e46f24', dark: '#f0893e' }; };
   var ACCENTS = D.ACCENTS || {
     rhine: { name: '莱茵橙', light: '#e46f24', dark: '#f0893e' },
+    endfield: { name: '终末地金', light: '#c99700', dark: '#ffe100' },
     life: { name: '生命绿', light: '#5f9420', dark: '#7fb23a' },
     ocean: { name: '深海蓝', light: '#2f6bd8', dark: '#5a8ef0' },
     crimson: { name: '绯红', light: '#d63a4f', dark: '#e8606f' },
@@ -34,10 +36,11 @@
   if (!boot.isPreview && !window.electronNative) {
     return;
   }
+
   var state = {
     config: normalizeConfig(boot.config || {}),
     assets: boot.assets || { audio: {}, images: {} },
-    appVersion: boot.appVersion || '2.35',
+    appVersion: boot.appVersion || '2.41',
     isPreview: Boolean(boot.isPreview),
     supportsNativeRhineOverlay: Boolean(boot.supportsNativeRhineOverlay),
     overlayActive: Boolean(boot.overlaySplashActive),
@@ -45,7 +48,7 @@
     pendingOverlayRequest: null,
     requestedAssets: { audio: false, images: false },
     assetWaiters: [],
-    requestedBundles: { access: false, rhine: false },
+    requestedBundles: { access: false, rhine: false, minigames: false },
     bundleWaiters: [],
     splashActive: false,
     splashHandle: null,
@@ -53,6 +56,13 @@
     lastResumeKind: '',
     lastResumeAt: 0,
     resolvedBg: '',
+    agentCount: 0,
+    taskBusy: false,
+    taskStartedAt: 0,
+    taskJustFinished: false,
+    taskTimer: null,
+    taskDoneClearTimer: null,
+    activeDockTab: 'theme',
   };
 
   function hasAssetKind(kind) {
@@ -107,6 +117,7 @@
   function hasBundleKind(kind) {
     if (kind === 'access') return Boolean(window.__AGY_SPLASH_ACCESS__ && typeof window.__AGY_SPLASH_ACCESS__.mount === 'function');
     if (kind === 'rhine') return Boolean(window.__AGY_SPLASH_RHINE__ && typeof window.__AGY_SPLASH_RHINE__.mount === 'function');
+    if (kind === 'minigames') return Boolean(window.__AGY_RHINE_GAMES__ && typeof window.__AGY_RHINE_GAMES__.toggle === 'function');
     return true;
   }
 
@@ -130,7 +141,7 @@
   }
 
   function receiveBundle(kind) {
-    if (kind === 'access' || kind === 'rhine') {
+    if (kind === 'access' || kind === 'rhine' || kind === 'minigames') {
       state.requestedBundles[kind] = false;
     }
     var remaining = [];
@@ -163,6 +174,12 @@
     if (base === 'warm') {
       return dark ? { bg: '#171715', fg: '#eceae4' } : { bg: '#f5f4ef', fg: '#181715' };
     }
+    if (base === 'obsidian') {
+      return dark ? { bg: '#0d0e11', fg: '#f0eee8' } : { bg: '#f2f3f5', fg: '#14161a' };
+    }
+    if (base === 'endfield') {
+      return dark ? { bg: '#111215', fg: '#f2f2ee' } : { bg: '#f4f4f1', fg: '#15171c' };
+    }
     if (base === 'neutral') {
       return dark ? { bg: '#161616', fg: '#ebebeb' } : { bg: '#f5f5f5', fg: '#161616' };
     }
@@ -180,44 +197,77 @@
       } else {
         if (state.titleBarWatchdog) { clearTimeout(state.titleBarWatchdog); state.titleBarWatchdog = null; }
         var dark = detectDarkMode();
-        var pal = currentPaletteHex(dark, state.config.uiTheme ? state.config.base : 'official');
+        var activeBase = (state.config.uiTheme && !state.config.compatMode) ? state.config.base : 'official';
+        var pal = currentPaletteHex(dark, activeBase);
         api.setTitleBarOverlay({ color: pal.bg, symbolColor: pal.fg });
       }
     } catch (_) {}
   }
 
+  function updateIdleAttr() {
+    var idle = Boolean(doc.hidden || (typeof doc.hasFocus === 'function' && !doc.hasFocus()));
+    html.setAttribute('data-agy-idle', idle ? '1' : '0');
+  }
+
+  function fmtElapsed(sec) {
+    var m = Math.floor(sec / 60);
+    var s = Math.floor(sec % 60);
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function syncWatermarkText() {
+    var wm = doc.getElementById('agy-rhine-watermark');
+    if (!wm) return;
+    var tx = wm.querySelector('span');
+    var showBusy = Boolean(state.taskBusy && state.config.taskFeedback);
+    wm.setAttribute('data-busy', showBusy ? '1' : '0');
+    if (tx) {
+      if (showBusy) {
+        var sec = Math.max(0, Math.floor((Date.now() - state.taskStartedAt) / 1000));
+        tx.textContent = 'AGENT EXECUTING // ' + fmtElapsed(sec);
+      } else {
+        tx.textContent = (state.config.rhineCode || 'RL-AGY/1.0') + ' · TERMINAL READY';
+      }
+    }
+  }
+
   function applyTheme() {
     var cfg = state.config;
     var dark = detectDarkMode();
-    if (cfg.uiTheme) {
+    var themeOn = Boolean(cfg.uiTheme && !cfg.compatMode);
+
+    html.setAttribute('data-agy-mode', dark ? 'dark' : 'light');
+    html.setAttribute('data-agy-accent', cfg.accent || 'rhine');
+    if (cfg.accent === 'custom') {
+      html.style.setProperty('--agy-rl-custom-accent', cfg.accentColor || '#e46f24');
+    } else {
+      html.style.removeProperty('--agy-rl-custom-accent');
+    }
+
+    if (themeOn) {
       html.setAttribute('data-agy-rhine', '1');
-      html.setAttribute('data-agy-mode', dark ? 'dark' : 'light');
       html.setAttribute('data-agy-base', cfg.base || 'warm');
-      html.setAttribute('data-agy-accent', cfg.accent || 'rhine');
       html.setAttribute('data-agy-details', cfg.uiDetails ? '1' : '0');
       html.setAttribute('data-agy-bg', cfg.chatBackground || 'grid');
-      if (cfg.accent === 'custom') {
-        html.style.setProperty('--agy-rl-custom-accent', cfg.accentColor || '#e46f24');
-      } else {
-        html.style.removeProperty('--agy-rl-custom-accent');
-      }
     } else {
       html.removeAttribute('data-agy-rhine');
       html.removeAttribute('data-agy-details');
       html.setAttribute('data-agy-bg', 'off');
     }
 
+    html.setAttribute('data-agy-busy', (state.taskBusy && cfg.taskFeedback) ? '1' : '0');
+    updateIdleAttr();
+
     if (!state.splashActive) {
       renderChatCanvas();
     }
 
-    var wm = doc.getElementById('agy-rhine-watermark');
-    if (wm) {
-      var tx = wm.querySelector('span');
-      if (tx) tx.textContent = (cfg.rhineCode || 'RL-AGY/0.1') + ' · TERMINAL READY';
-    }
+    syncWatermarkText();
+
     var badge = doc.getElementById('agy-rhine-badge');
     if (badge) badge.hidden = !cfg.showBadge;
+    var gameBtn = doc.getElementById('agy-rhine-game-btn');
+    if (gameBtn) gameBtn.hidden = !(cfg.showBadge && cfg.miniGameEnabled);
 
     if (!state.splashActive) syncTitleBarOverlay('theme');
   }
@@ -226,7 +276,7 @@
     if (!doc.body) return;
     var cfg = state.config;
     var canvas = doc.getElementById('agy-rhine-canvas');
-    if (!cfg.uiTheme || cfg.chatBackground === 'off') {
+    if (!cfg.uiTheme || cfg.compatMode || cfg.chatBackground === 'off') {
       if (canvas) canvas.innerHTML = '';
       return;
     }
@@ -240,7 +290,7 @@
     var mode = cfg.chatBackground || 'grid';
     if (mode === 'random') {
       if (!state.resolvedBg) {
-        var opts = ['grid', 'diagonal', 'horizon', 'plain'];
+        var opts = ['grid', 'diagonal', 'horizon', 'endfield', 'plain'];
         state.resolvedBg = opts[Math.floor(Math.random() * opts.length)];
       }
       mode = state.resolvedBg;
@@ -249,7 +299,7 @@
     }
 
     var dark = detectDarkMode();
-    var code = cfg.rhineCode || 'RL-AGY/0.1';
+    var code = cfg.rhineCode || 'RL-AGY/1.0';
     var word = (cfg.rhineTitle || 'ANTIGRAVITY').split(/\s+/)[0];
     var baseFrame =
       '<i class="rc-halo"></i>' +
@@ -320,6 +370,23 @@
           '<line x1="250" y1="850" x2="1580" y2="850" stroke="var(--rc-ink-faint)" stroke-width="1"/>' +
         '</svg>' +
         '<div class="rc-panel-tag">PANEL 07 · HORIZON // AZ 248.4°</div>';
+    } else if (mode === 'endfield') {
+      canvas.innerHTML =
+        baseFrame +
+        '<div class="rc-ef-hazard"></div>' +
+        '<div class="rc-ef-tag">' +
+          '<div>ENDFIELD // PROTOCOL D-04</div>' +
+          '<div>SECTOR TALOS-II · ' + code + '</div>' +
+        '</div>' +
+        '<svg class="rc-ef-svg" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">' +
+          '<polygon points="1180,140 1340,140 1380,180 1380,340 1220,340 1180,300" stroke="var(--rc-ink-strong)" stroke-width="1" opacity="0.6"/>' +
+          '<line x1="1150" y1="240" x2="1410" y2="240" stroke="var(--rc-accent)" stroke-width="1" stroke-dasharray="6 4" opacity="0.72"/>' +
+          '<line x1="1280" y1="110" x2="1280" y2="370" stroke="var(--rc-accent)" stroke-width="1" stroke-dasharray="6 4" opacity="0.72"/>' +
+          '<rect x="1274" y="234" width="12" height="12" stroke="var(--rc-accent)" stroke-width="1.4" opacity="0.9"/>' +
+          '<polyline points="280,740 520,740 560,700 960,700" stroke="var(--rc-ink-strong)" stroke-width="1" opacity="0.48"/>' +
+        '</svg>' +
+        '<div class="rc-ef-bar"><i></i><span>ORBITAL LINK // ' + word + '</span></div>' +
+        '<div class="rc-wordmark">' + word + '</div>';
     } else {
       // plain
       canvas.innerHTML = baseFrame + '<div class="rc-wordmark">' + word + '</div>';
@@ -343,6 +410,114 @@
     if (shouldSave !== false) persistConfig();
   }
 
+  /* ── Live AI Task Execution Telemetry, Chime & Toast ────────────────────── */
+  var toastTimer = null;
+  function showTaskToast(elapsedSec) {
+    if (!doc.body) return;
+    var old = doc.getElementById('agy-rhine-toast');
+    if (old) old.remove();
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+
+    var toast = doc.createElement('div');
+    toast.id = 'agy-rhine-toast';
+    toast.innerHTML =
+      '<div class="agyrt-tag">TASK TELEMETRY // DONE</div>' +
+      '<div class="agyrt-msg">AI 任务已完成' + (elapsedSec >= 1 ? '（用时 ' + fmtElapsed(elapsedSec) + '）' : '') + '</div>' +
+      '<div class="agyrt-sub">点击收起提示 · RHINE LAB TERMINAL</div>';
+
+    var dismiss = function () {
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      toast.classList.add('is-leaving');
+      setTimeout(function () { if (toast.parentNode) toast.remove(); }, 220);
+    };
+    toast.addEventListener('click', dismiss);
+    doc.body.appendChild(toast);
+    toastTimer = setTimeout(dismiss, 4200);
+  }
+
+  function playTaskChime() {
+    if (doc.hidden) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      var ctx = new Ctx();
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(function () {});
+      }
+      var now = ctx.currentTime;
+      var notes = [880, 1318.51]; // A5 -> E6 clean harmonic chime
+      notes.forEach(function (freq, idx) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = idx === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.045, now + idx * 0.1 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.1 + 0.34);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.1);
+        osc.stop(now + idx * 0.1 + 0.36);
+      });
+      setTimeout(function () { try { ctx.close(); } catch (_) {} }, 900);
+    } catch (_) {}
+  }
+
+  function pushGameTaskState() {
+    if (window.__AGY_RHINE_GAMES__ && typeof window.__AGY_RHINE_GAMES__.setTaskState === 'function') {
+      var sec = state.taskBusy ? Math.max(0, Math.floor((Date.now() - state.taskStartedAt) / 1000)) : 0;
+      window.__AGY_RHINE_GAMES__.setTaskState(state.taskBusy, sec, state.taskJustFinished);
+    }
+  }
+
+  function onAgentCount(count) {
+    var n = Math.max(0, Number(count) || 0);
+    state.agentCount = n;
+    var nextBusy = n > 0;
+    if (nextBusy === state.taskBusy) return;
+
+    if (state.taskDoneClearTimer) {
+      clearTimeout(state.taskDoneClearTimer);
+      state.taskDoneClearTimer = null;
+    }
+
+    if (nextBusy) {
+      state.taskBusy = true;
+      state.taskStartedAt = Date.now();
+      state.taskJustFinished = false;
+      html.setAttribute('data-agy-busy', state.config.taskFeedback ? '1' : '0');
+      syncWatermarkText();
+      pushGameTaskState();
+      if (state.taskTimer) clearInterval(state.taskTimer);
+      state.taskTimer = setInterval(function () {
+        if (!state.taskBusy) return;
+        if (!doc.hidden) {
+          syncWatermarkText();
+          pushGameTaskState();
+        }
+      }, 1000);
+    } else {
+      if (state.taskTimer) { clearInterval(state.taskTimer); state.taskTimer = null; }
+      var elapsedSec = state.taskStartedAt ? Math.max(0, Math.round((Date.now() - state.taskStartedAt) / 1000)) : 0;
+      state.taskBusy = false;
+      state.taskJustFinished = true;
+      html.setAttribute('data-agy-busy', '0');
+      syncWatermarkText();
+      pushGameTaskState();
+
+      if (state.config.taskFeedback) {
+        showTaskToast(elapsedSec);
+      }
+      if (state.config.taskSound) {
+        playTaskChime();
+      }
+      state.taskDoneClearTimer = setTimeout(function () {
+        state.taskJustFinished = false;
+        pushGameTaskState();
+      }, 15000);
+    }
+  }
+
   /* ── Startup Splash Launcher ────────────────────────────────────────────── */
   function resolveSplashDark(cfg) {
     if (cfg.splashTheme === 'dark') return true;
@@ -362,8 +537,6 @@
     state.overlayActive = false;
     state.splashActive = false;
     state.pendingOverlayRequest = null;
-    // Prevent focus handoff from closing the isolated splash BrowserWindow
-    // from immediately triggering a spurious window-resume animation.
     state.lastResumeAt = Date.now();
     syncTitleBarOverlay('theme');
     setTimeout(function () {
@@ -435,7 +608,6 @@
       state.splashHandle = null;
     }
 
-    // Prefer isolated transparent WebContentsView for Rhine splash in live Antigravity
     if (style === 'rhine' && !state.isPreview && state.supportsNativeRhineOverlay) {
       state.splashActive = true;
       state.overlayActive = true;
@@ -475,7 +647,7 @@
     return mountLocalSplash(style, runtimeCfg);
   }
 
-  /* ── Window Resume Effects (scan / iris / glitch) ───────────────────────── */
+  /* ── Window Resume Effects (scan / iris / glitch / rhine) ──────────────── */
   var RESUME_MS = { scan: 980, iris: 1240, glitch: 620 };
   function buildResumeLayer(kind) {
     var mk = function (tag, cls, parent, vars) {
@@ -582,19 +754,30 @@
     var hiddenAt = 0;
     var blurredAt = 0;
     doc.addEventListener('visibilitychange', function () {
+      updateIdleAttr();
       if (doc.visibilityState === 'hidden') {
         hiddenAt = Date.now();
-      } else if (doc.visibilityState === 'visible' && hiddenAt > 0) {
-        var awayMs = Date.now() - hiddenAt;
-        hiddenAt = 0;
-        var trig = state.config.resumeTrigger;
-        if (trig === 'hidden' || trig === 'always' || (trig === 'away' && awayMs >= 30000)) {
-          requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { playResumeEffect(); }, 60); }); });
+      } else if (doc.visibilityState === 'visible') {
+        if (state.taskBusy) {
+          syncWatermarkText();
+          pushGameTaskState();
+        }
+        if (hiddenAt > 0) {
+          var awayMs = Date.now() - hiddenAt;
+          hiddenAt = 0;
+          var trig = state.config.resumeTrigger;
+          if (trig === 'hidden' || trig === 'always' || (trig === 'away' && awayMs >= 30000)) {
+            requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { playResumeEffect(); }, 60); }); });
+          }
         }
       }
     });
-    window.addEventListener('blur', function () { blurredAt = Date.now(); });
+    window.addEventListener('blur', function () {
+      blurredAt = Date.now();
+      updateIdleAttr();
+    });
     window.addEventListener('focus', function () {
+      updateIdleAttr();
       if (!blurredAt) return;
       var awayMs = Date.now() - blurredAt;
       blurredAt = 0;
@@ -605,9 +788,40 @@
     });
   })();
 
-  /* ── Subtle Watermark, Corner Badge & Quick Control Drawer ─────────────── */
-  var panelEl = null;
+  /* ── Chrome: Watermark, Corner Badges, Mini-Game Bridge & 4-Tab Rhine Dock ── */
+  var dockEl = null;
   var badgeEl = null;
+  var gameBtnEl = null;
+
+  function syncGameBtn(isOpen) {
+    if (gameBtnEl) {
+      gameBtnEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    }
+  }
+
+  function openGames(tab) {
+    ensureBundle('minigames', function () {
+      var G = window.__AGY_RHINE_GAMES__;
+      if (!G) return;
+      if (typeof G.setTaskState === 'function') {
+        var sec = state.taskBusy ? Math.max(0, Math.floor((Date.now() - state.taskStartedAt) / 1000)) : 0;
+        G.setTaskState(state.taskBusy, sec, state.taskJustFinished);
+      }
+      G.open(tab || 'td');
+    });
+  }
+
+  function toggleGames(tab) {
+    ensureBundle('minigames', function () {
+      var G = window.__AGY_RHINE_GAMES__;
+      if (!G) return;
+      if (typeof G.setTaskState === 'function') {
+        var sec = state.taskBusy ? Math.max(0, Math.floor((Date.now() - state.taskStartedAt) / 1000)) : 0;
+        G.setTaskState(state.taskBusy, sec, state.taskJustFinished);
+      }
+      G.toggle(tab);
+    });
+  }
 
   function mountChrome() {
     if (!doc.body) return;
@@ -618,6 +832,18 @@
       wm.setAttribute('aria-hidden', 'true');
       wm.innerHTML = '<i></i><span></span>';
       doc.body.appendChild(wm);
+    }
+
+    if (!doc.getElementById('agy-rhine-game-btn')) {
+      gameBtnEl = doc.createElement('button');
+      gameBtnEl.id = 'agy-rhine-game-btn';
+      gameBtnEl.type = 'button';
+      gameBtnEl.title = '摸鱼战术小游戏：源石防线 / 2048 (Alt+Shift+G)';
+      gameBtnEl.setAttribute('aria-expanded', 'false');
+      gameBtnEl.innerHTML = '<i></i><span>GAMES</span>';
+      gameBtnEl.addEventListener('click', function () { toggleGames(); });
+      gameBtnEl.hidden = !(state.config.showBadge && state.config.miniGameEnabled);
+      doc.body.appendChild(gameBtnEl);
     }
 
     if (!doc.getElementById('agy-rhine-badge')) {
@@ -631,137 +857,241 @@
           '<path d="M19.27 7.8V16.2L12 20.4L4.73 16.2V7.8L12 3.6" stroke="currentColor" stroke-width="2.2" stroke-linejoin="miter"/>' +
           '<rect x="10" y="10" width="4" height="4" style="fill:var(--agy-rl-accent,#e46f24)"/>' +
         '</svg>';
-      badgeEl.addEventListener('click', togglePanel);
+      badgeEl.addEventListener('click', toggleDock);
       badgeEl.hidden = !state.config.showBadge;
       doc.body.appendChild(badgeEl);
     }
 
-    var wm2 = doc.getElementById('agy-rhine-watermark');
-    if (wm2) {
-      var tx2 = wm2.querySelector('span');
-      if (tx2) tx2.textContent = (state.config.rhineCode || 'RL-AGY/0.1') + ' · TERMINAL READY';
-    }
+    syncWatermarkText();
   }
 
-  function ensurePanelMounted() {
-    if (!doc.body) return;
-    if (panelEl && doc.getElementById('agy-rhine-panel')) return;
+  function switchDockTab(tab) {
+    state.activeDockTab = tab;
+    if (!dockEl) return;
+    dockEl.querySelectorAll('.agyrd-tab').forEach(function (t) {
+      t.setAttribute('aria-selected', t.getAttribute('data-tab') === tab ? 'true' : 'false');
+    });
+    dockEl.querySelectorAll('.agyrd-pane').forEach(function (p) {
+      p.hidden = p.getAttribute('data-pane') !== tab;
+    });
+  }
 
-    if (!doc.getElementById('agy-rhine-panel')) {
-      panelEl = doc.createElement('div');
-      panelEl.id = 'agy-rhine-panel';
-      panelEl.hidden = true;
+  function ensureDockMounted() {
+    if (!doc.body) return;
+    if (dockEl && doc.getElementById('agy-rhine-dock')) return;
+
+    if (!doc.getElementById('agy-rhine-dock')) {
+      dockEl = doc.createElement('div');
+      dockEl.id = 'agy-rhine-dock';
+      dockEl.hidden = true;
       var swatchHtml = Object.keys(ACCENTS).map(function (k) {
-        return '<button type="button" class="agyrp-sw" data-accent="' + k + '" title="' + ACCENTS[k].name + '" style="background:' + ACCENTS[k].light + '"></button>';
+        return '<button type="button" class="agyrd-sw" data-accent="' + k + '" title="' + ACCENTS[k].name + '" style="background:' + ACCENTS[k].light + '"></button>';
       }).join('');
 
-      panelEl.innerHTML =
-        '<div class="agyrp-head">' +
+      dockEl.innerHTML =
+        '<div class="agyrd-head">' +
           '<div>' +
-            '<div class="agyrp-title"><i></i><span>RHINE LAB · ANTIGRAVITY</span></div>' +
-            '<div class="agyrp-sub">TERMINAL THEME &amp; BOOT CONSOLE</div>' +
+            '<div class="agyrd-title"><i></i><span>RHINE LAB · WORKBENCH</span></div>' +
+            '<div class="agyrd-sub">THEME · SPLASH · GAMES · COMPAT v1.0.0</div>' +
           '</div>' +
-          '<button type="button" class="agyrp-close" title="关闭">×</button>' +
+          '<button type="button" class="agyrd-close" title="关闭">×</button>' +
         '</div>' +
-        '<div class="agyrp-sec">' +
-          '<div class="agyrp-sec-h">INTERFACE THEME</div>' +
-          '<div class="agyrp-row"><label for="agyrp-uiTheme">启用莱茵生命主题</label><input id="agyrp-uiTheme" type="checkbox"></div>' +
-          '<div class="agyrp-row"><label>强调色</label><div class="agyrp-swatches">' + swatchHtml + '</div></div>' +
-          '<div class="agyrp-row"><label for="agyrp-base">底色质感</label><select id="agyrp-base"><option value="warm">莱茵暖白 / 暖炭黑</option><option value="neutral">中性灰</option><option value="official">保留原版底色</option></select></div>' +
-          '<div class="agyrp-row"><label for="agyrp-chatBackground">聊天窗口背景</label><select id="agyrp-chatBackground"><option value="grid">档案图纸（B-02/印章）</option><option value="diagonal">对角板条</option><option value="horizon">地平线测绘</option><option value="plain">素净网格</option><option value="random">每次随机</option><option value="off">关闭</option></select></div>' +
-          '<div class="agyrp-row"><label for="agyrp-uiDetails">细节装饰（顶线/点阵/角标）</label><input id="agyrp-uiDetails" type="checkbox"></div>' +
-          '<div class="agyrp-row"><label for="agyrp-resumeEffect">托盘/切回动效</label><select id="agyrp-resumeEffect"><option value="rhine">莱茵终端开屏</option><option value="random">随机轻动效</option><option value="scan">链路扫描</option><option value="iris">六边形光圈</option><option value="glitch">故障闪切</option><option value="off">关闭</option></select></div>' +
+        '<div class="agyrd-tabs" role="tablist">' +
+          '<button type="button" class="agyrd-tab" data-tab="theme" aria-selected="true">外观</button>' +
+          '<button type="button" class="agyrd-tab" data-tab="splash" aria-selected="false">开屏</button>' +
+          '<button type="button" class="agyrd-tab" data-tab="live" aria-selected="false">互动游戏</button>' +
+          '<button type="button" class="agyrd-tab" data-tab="compat" aria-selected="false">兼容插件</button>' +
         '</div>' +
-        '<div class="agyrp-sec">' +
-          '<div class="agyrp-sec-h">STARTUP SPLASH</div>' +
-          '<div class="agyrp-row"><label for="agyrp-splashEnabled">启动时播放开屏动画</label><input id="agyrp-splashEnabled" type="checkbox"></div>' +
-          '<div class="agyrp-row"><label for="agyrp-splashStyle">动画风格</label><select id="agyrp-splashStyle"><option value="access">交互访问授权（六幕语音）</option><option value="rhine">莱茵终端开屏（4.5秒）</option></select></div>' +
-          '<div class="agyrp-row"><label for="agyrp-splashWhen">播放频率</label><select id="agyrp-splashWhen"><option value="launch">每次冷启动</option><option value="daily">每天首次</option><option value="always">总是播放</option></select></div>' +
-          '<div class="agyrp-row"><label for="agyrp-splashTheme">开屏明暗</label><select id="agyrp-splashTheme"><option value="auto">跟随界面</option><option value="light">暖白浅色</option><option value="dark">深色暗幕</option></select></div>' +
-          '<div class="agyrp-row"><label for="agyrp-requireInteraction">授权步骤需点击确认</label><input id="agyrp-requireInteraction" type="checkbox"></div>' +
-          '<div class="agyrp-row"><label for="agyrp-glass">液态玻璃透底</label><input id="agyrp-glass" type="checkbox"></div>' +
-          '<div class="agyrp-row"><label for="agyrp-voice">真声语音播报</label><input id="agyrp-voice" type="checkbox"></div>' +
-          '<div class="agyrp-row"><label for="agyrp-finaleVoice">终幕语音</label><select id="agyrp-finaleVoice"><option value="welcome">原声 Welcome to Antigravity</option><option value="silent">静音（仅和声钟）</option><option value="tts">系统语音 Antigravity</option></select></div>' +
-          '<div class="agyrp-row"><label for="agyrp-identity">身份名称</label><input id="agyrp-identity" type="text" maxlength="48"></div>' +
-          '<div class="agyrp-row"><label for="agyrp-identityId">身份编号</label><input id="agyrp-identityId" type="text" maxlength="16"></div>' +
-          '<div class="agyrp-actions">' +
-            '<button type="button" class="agyrp-btn agyrp-btn--primary" data-act="replay-access">重播·交互授权</button>' +
-            '<button type="button" class="agyrp-btn" data-act="replay-rhine">重播·莱茵终端</button>' +
-            '<button type="button" class="agyrp-btn" data-act="test-resume">预览切回动效</button>' +
-            '<button type="button" class="agyrp-btn" data-act="toggle-badge">隐藏角落图标</button>' +
+        '<div class="agyrd-body">' +
+          '<div class="agyrd-pane" data-pane="theme">' +
+            '<div class="agyrd-sec">' +
+              '<div class="agyrd-sec-h">PALETTE &amp; SURFACE</div>' +
+              '<div class="agyrd-row"><label for="agyrd-uiTheme">启用界面主题美化</label><input id="agyrd-uiTheme" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label>强调色</label><div class="agyrd-swatches">' + swatchHtml + '</div></div>' +
+              '<div class="agyrd-row"><label for="agyrd-base">底色质感</label><select id="agyrd-base">' +
+                '<option value="warm">莱茵暖白 / 暖炭黑</option>' +
+                '<option value="obsidian">黑曜石深邃冷调</option>' +
+                '<option value="endfield">终末地工业深炭</option>' +
+                '<option value="neutral">中性灰</option>' +
+                '<option value="official">保留原版底色</option>' +
+              '</select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-chatBackground">聊天窗口背景</label><select id="agyrd-chatBackground">' +
+                '<option value="grid">档案图纸（B-02/印章）</option>' +
+                '<option value="diagonal">对角板条</option>' +
+                '<option value="horizon">地平线测绘</option>' +
+                '<option value="endfield">终末地协议图腾</option>' +
+                '<option value="plain">素净网格</option>' +
+                '<option value="random">每次随机</option>' +
+                '<option value="off">关闭</option>' +
+              '</select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-uiDetails">细节装饰（顶线/点阵/选中条）</label><input id="agyrd-uiDetails" type="checkbox"></div>' +
+            '</div>' +
+            '<div class="agyrd-sec">' +
+              '<div class="agyrd-sec-h">WINDOW RESUME</div>' +
+              '<div class="agyrd-row"><label for="agyrd-resumeEffect">托盘/切回动效</label><select id="agyrd-resumeEffect">' +
+                '<option value="rhine">莱茵终端开屏</option>' +
+                '<option value="random">随机轻动效</option>' +
+                '<option value="scan">链路扫描</option>' +
+                '<option value="iris">六边形光圈</option>' +
+                '<option value="glitch">故障闪切</option>' +
+                '<option value="off">关闭</option>' +
+              '</select></div>' +
+              '<div class="agyrd-actions">' +
+                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="test-resume">预览切回动效</button>' +
+                '<button type="button" class="agyrd-btn" data-act="refresh-canvas">随机换一张底图</button>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
-        '</div>' +
-        '<div class="agyrp-foot"><span>快捷键 Alt+Shift+R</span><span>config.json 实时同步</span></div>';
 
-      panelEl.querySelector('.agyrp-close').addEventListener('click', function () { setPanelOpen(false); });
-      panelEl.querySelectorAll('.agyrp-sw').forEach(function (btn) {
+          '<div class="agyrd-pane" data-pane="splash" hidden>' +
+            '<div class="agyrd-sec">' +
+              '<div class="agyrd-sec-h">STARTUP SPLASH &amp; IDENTITY</div>' +
+              '<div class="agyrd-row"><label for="agyrd-splashEnabled">启动时播放开屏动画</label><input id="agyrd-splashEnabled" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-splashStyle">动画风格</label><select id="agyrd-splashStyle"><option value="access">交互访问授权（六幕语音）</option><option value="rhine">莱茵终端开屏（4.5秒）</option></select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-splashWhen">播放频率</label><select id="agyrd-splashWhen"><option value="launch">每次冷启动</option><option value="daily">每天首次</option><option value="always">总是播放</option></select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-splashTheme">开屏明暗</label><select id="agyrd-splashTheme"><option value="auto">跟随界面</option><option value="light">暖白浅色</option><option value="dark">深色暗幕</option></select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-requireInteraction">授权步骤需点击确认</label><input id="agyrd-requireInteraction" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-glass">液态玻璃透底</label><input id="agyrd-glass" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-voice">真声语音播报</label><input id="agyrd-voice" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-finaleVoice">终幕语音</label><select id="agyrd-finaleVoice"><option value="welcome">原声 Welcome to Antigravity</option><option value="silent">静音（仅和声钟）</option><option value="tts">系统语音 Antigravity</option></select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-identity">身份名称</label><input id="agyrd-identity" type="text" maxlength="48"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-identityId">身份编号</label><input id="agyrd-identityId" type="text" maxlength="16"></div>' +
+              '<div class="agyrd-actions">' +
+                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="replay-access">重播·交互授权</button>' +
+                '<button type="button" class="agyrd-btn" data-act="replay-rhine">重播·莱茵终端</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="agyrd-pane" data-pane="live" hidden>' +
+            '<div class="agyrd-sec">' +
+              '<div class="agyrd-sec-h">TASK TELEMETRY &amp; MINI-GAMES</div>' +
+              '<div class="agyrd-note">AI 执行任务时顶部光束亮起，可随时按 <b>Alt+Shift+G</b> 打开迷你游戏摸鱼等结果；关闭游戏窗口时严格 0fps 零耗电。</div>' +
+              '<div class="agyrd-row"><label for="agyrd-taskFeedback">任务执行光束与完成提示</label><input id="agyrd-taskFeedback" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-taskSound">任务完成轻提示音</label><input id="agyrd-taskSound" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-miniGameEnabled">显示底部 GAMES 入口</label><input id="agyrd-miniGameEnabled" type="checkbox"></div>' +
+              '<div class="agyrd-actions">' +
+                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="open-td">启动·源石防线 (塔防)</button>' +
+                '<button type="button" class="agyrd-btn" data-act="open-2048">启动·源石 2048</button>' +
+                '<button type="button" class="agyrd-btn" data-act="demo-busy">测试·任务运行态</button>' +
+                '<button type="button" class="agyrd-btn" data-act="demo-done">测试·任务完成态</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="agyrd-pane" data-pane="compat" hidden>' +
+            '<div class="agyrd-sec">' +
+              '<div class="agyrd-sec-h">COMPATIBILITY &amp; CONTROLS</div>' +
+              '<div class="agyrd-note">开启「纯开屏兼容模式」将完全停用 CSS 换肤与背景图纸，仅保留开机动画、完成提示与小游戏，与任何第三方美化扩展零冲突。</div>' +
+              '<div class="agyrd-row"><label for="agyrd-compatMode">纯开屏兼容模式</label><input id="agyrd-compatMode" type="checkbox"></div>' +
+              '<div class="agyrd-actions">' +
+                '<button type="button" class="agyrd-btn" data-act="toggle-badge">隐藏角落图标</button>' +
+                '<button type="button" class="agyrd-btn" data-act="reset-defaults">恢复默认设置</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="agyrd-sec">' +
+              '<div class="agyrd-sec-h">RECOMMENDED COMPANIONS (ZERO CONFLICT)</div>' +
+              '<div class="agyrd-plugin-card"><b>Context-Mode 上下文管理</b><span>MCP 上下文压缩与会话检索，与本视觉扩展无宿主冲突。</span><code>github.com/Domush/antigravity-plugin-context-mode</code></div>' +
+              '<div class="agyrd-plugin-card"><b>Usage Monitor 配额与 Token 统计</b><span>模型配额 / 用量监控工具，独立工作区或 MCP 挂载，完全兼容。</span><code>github.com/yuhuan-dev/antigravity-usage-monitor</code></div>' +
+              '<div class="agyrd-plugin-card"><b>Obsidian Memory 长期记忆</b><span>将对话与项目上下文同步至 Obsidian 笔记库。</span><code>github.com/nailulgh/antigravity-obsidian-memory</code></div>' +
+              '<div class="agyrd-plugin-card"><b>AGY Beautify 扩展工具箱</b><span>若同时启用请关闭其中一边主题，或开启上方「纯开屏兼容模式」。</span><code>github.com/hongyanmo/agy-beautify</code></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="agyrd-foot"><span>Alt+Shift+R 面板 · Alt+Shift+G 游戏</span><span>v1.0.0</span></div>';
+
+      dockEl.querySelector('.agyrd-close').addEventListener('click', function () { setDockOpen(false); });
+      dockEl.querySelectorAll('.agyrd-tab').forEach(function (tabBtn) {
+        tabBtn.addEventListener('click', function () { switchDockTab(tabBtn.getAttribute('data-tab')); });
+      });
+      dockEl.querySelectorAll('.agyrd-sw').forEach(function (btn) {
         btn.addEventListener('click', function () { updateConfig({ accent: btn.getAttribute('data-accent') }, true); });
       });
 
       var bindBool = function (id) {
-        var el = panelEl.querySelector('#agyrp-' + id);
+        var el = dockEl.querySelector('#agyrd-' + id);
         if (el) el.addEventListener('change', function () { var p = {}; p[id] = el.checked; updateConfig(p, true); });
       };
       var bindVal = function (id) {
-        var el = panelEl.querySelector('#agyrp-' + id);
+        var el = dockEl.querySelector('#agyrd-' + id);
         if (el) el.addEventListener('change', function () { var p = {}; p[id] = el.value; updateConfig(p, true); });
       };
-      ['uiTheme', 'uiDetails', 'splashEnabled', 'requireInteraction', 'glass', 'voice'].forEach(bindBool);
+      ['uiTheme', 'uiDetails', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'compatMode'].forEach(bindBool);
       ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId'].forEach(bindVal);
 
-      panelEl.querySelector('[data-act="replay-access"]').addEventListener('click', function () { setPanelOpen(false); playSplash('access'); });
-      panelEl.querySelector('[data-act="replay-rhine"]').addEventListener('click', function () { setPanelOpen(false); playSplash('rhine'); });
-      panelEl.querySelector('[data-act="test-resume"]').addEventListener('click', function () { setPanelOpen(false); playResumeEffect(state.config.resumeEffect === 'off' ? 'scan' : state.config.resumeEffect); });
-      panelEl.querySelector('[data-act="toggle-badge"]').addEventListener('click', function () {
-        var next = !state.config.showBadge;
-        updateConfig({ showBadge: next }, true);
+      dockEl.querySelector('[data-act="replay-access"]').addEventListener('click', function () { setDockOpen(false); playSplash('access'); });
+      dockEl.querySelector('[data-act="replay-rhine"]').addEventListener('click', function () { setDockOpen(false); playSplash('rhine'); });
+      dockEl.querySelector('[data-act="test-resume"]').addEventListener('click', function () { setDockOpen(false); playResumeEffect(state.config.resumeEffect === 'off' ? 'scan' : state.config.resumeEffect); });
+      dockEl.querySelector('[data-act="refresh-canvas"]').addEventListener('click', function () {
+        state.resolvedBg = '';
+        if (state.config.chatBackground !== 'random') {
+          var cycle = ['grid', 'diagonal', 'horizon', 'endfield', 'plain'];
+          var nextIdx = (cycle.indexOf(state.config.chatBackground) + 1) % cycle.length;
+          updateConfig({ chatBackground: cycle[nextIdx] }, true);
+        } else {
+          renderChatCanvas();
+        }
+      });
+      dockEl.querySelector('[data-act="open-td"]').addEventListener('click', function () { setDockOpen(false); openGames('td'); });
+      dockEl.querySelector('[data-act="open-2048"]').addEventListener('click', function () { setDockOpen(false); openGames('2048'); });
+      dockEl.querySelector('[data-act="demo-busy"]').addEventListener('click', function () { onAgentCount(1); });
+      dockEl.querySelector('[data-act="demo-done"]').addEventListener('click', function () { onAgentCount(1); setTimeout(function () { onAgentCount(0); }, 180); });
+      dockEl.querySelector('[data-act="toggle-badge"]').addEventListener('click', function () {
+        updateConfig({ showBadge: !state.config.showBadge }, true);
+      });
+      dockEl.querySelector('[data-act="reset-defaults"]').addEventListener('click', function () {
+        var fresh = D.DEFAULTS ? Object.assign({}, D.DEFAULTS) : {};
+        updateConfig(fresh, true);
       });
 
-      doc.body.appendChild(panelEl);
+      doc.body.appendChild(dockEl);
     }
 
+    switchDockTab(state.activeDockTab);
     syncPanelInputs();
   }
 
   function syncPanelInputs() {
-    if (!panelEl) return;
+    if (!dockEl) return;
     var c = state.config;
-    ['uiTheme', 'uiDetails', 'splashEnabled', 'requireInteraction', 'glass', 'voice'].forEach(function (id) {
-      var el = panelEl.querySelector('#agyrp-' + id);
+    ['uiTheme', 'uiDetails', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'compatMode'].forEach(function (id) {
+      var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.checked = Boolean(c[id]);
     });
     ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId'].forEach(function (id) {
-      var el = panelEl.querySelector('#agyrp-' + id);
+      var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.value = c[id] != null ? String(c[id]) : '';
     });
-    var toggleBtn = panelEl.querySelector('[data-act="toggle-badge"]');
+    var toggleBtn = dockEl.querySelector('[data-act="toggle-badge"]');
     if (toggleBtn) toggleBtn.textContent = c.showBadge ? '隐藏角落图标' : '恢复角落图标';
-    panelEl.querySelectorAll('.agyrp-sw').forEach(function (btn) {
+    dockEl.querySelectorAll('.agyrd-sw').forEach(function (btn) {
       btn.setAttribute('data-on', btn.getAttribute('data-accent') === c.accent ? '1' : '0');
     });
   }
 
-  function setPanelOpen(open) {
-    if (open) ensurePanelMounted();
-    if (!panelEl) return;
-    panelEl.hidden = !open;
+  function setDockOpen(open) {
+    if (open) ensureDockMounted();
+    if (!dockEl) return;
+    dockEl.hidden = !open;
     if (badgeEl) badgeEl.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) syncPanelInputs();
   }
 
-  function togglePanel() {
+  function toggleDock() {
     if (!badgeEl) mountChrome();
-    ensurePanelMounted();
-    setPanelOpen(panelEl ? panelEl.hidden : false);
+    ensureDockMounted();
+    setDockOpen(dockEl ? dockEl.hidden : false);
   }
 
-  // Global Alt+Shift+R hotkey to open/close console (works even if badge hidden)
   window.addEventListener('keydown', function (e) {
     if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'R' || e.key === 'r')) {
       e.preventDefault();
-      togglePanel();
-    } else if (e.key === 'Escape' && panelEl && !panelEl.hidden) {
-      setPanelOpen(false);
+      toggleDock();
+    } else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'G' || e.key === 'g')) {
+      e.preventDefault();
+      toggleGames();
+    } else if (e.key === 'Escape' && dockEl && !dockEl.hidden) {
+      setDockOpen(false);
     }
   });
 
@@ -793,14 +1123,16 @@
     onOverlaySplashFallback: onOverlaySplashFallback,
     receiveAssets: receiveAssets,
     receiveBundle: receiveBundle,
-    togglePanel: togglePanel,
+    onAgentCount: onAgentCount,
+    openGames: openGames,
+    toggleGames: toggleGames,
+    syncGameBtn: syncGameBtn,
+    togglePanel: toggleDock,
     applyTheme: applyTheme,
   };
 
   function init() {
     if (state.overlayActive) {
-      // Isolated WebContentsView is already playing the startup Rhine splash above Hub;
-      // defer heavy background canvas and control drawer until overlay finishes.
       state.splashActive = true;
       applyTheme();
       syncTitleBarOverlay('hide');
@@ -812,7 +1144,6 @@
     }
     var willSplash = Boolean(boot.shouldPlaySplash && state.config.splashEnabled);
     if (willSplash) {
-      // Mark splashActive early so applyTheme skips heavy background canvas until splash finishes
       state.splashActive = true;
       applyTheme();
       observeThemeMode();

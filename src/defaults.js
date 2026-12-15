@@ -12,10 +12,11 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const ACCENTS = Object.freeze({
-    rhine:   { name: '莱茵橙', light: '#e46f24', dark: '#f0893e' },
-    life:    { name: '生命绿', light: '#5f9420', dark: '#7fb23a' },
-    ocean:   { name: '深海蓝', light: '#2f6bd8', dark: '#5a8ef0' },
-    crimson: { name: '绯红',   light: '#d63a4f', dark: '#e8606f' },
+    rhine:    { name: '莱茵橙',   light: '#e46f24', dark: '#f0893e' },
+    endfield: { name: '终末地黄', light: '#c99700', dark: '#ffe100' },
+    life:     { name: '生命绿',   light: '#5f9420', dark: '#7fb23a' },
+    ocean:    { name: '深海蓝',   light: '#2f6bd8', dark: '#5a8ef0' },
+    crimson:  { name: '绯红',     light: '#d63a4f', dark: '#e8606f' },
   });
 
   const DEFAULTS = Object.freeze({
@@ -66,17 +67,23 @@
     // Rhine terminal splash style
     rhineTitle: 'ANTIGRAVITY',
     rhineSubtitle: 'RHINE LAB STYLE · AGENTIC INTELLIGENCE DIVISION',
-    rhineCode: 'RL-AGY/0.1',
+    rhineCode: 'RL-AGY/1.0',
     rhineExit: 'random',          // 'random' | 'doors' | 'decode' | 'glitch' | 'iris'
     rhineDuration: 4500,
 
     // Interface theme (minimal, token-first)
     uiTheme: true,
-    accent: 'rhine',              // 'rhine' | 'life' | 'ocean' | 'crimson' | 'custom'
+    compatMode: false,            // 兼容模式：保留启动动画/互动与小游戏，不覆写宿主 UI 配色
+    accent: 'rhine',              // 'rhine' | 'endfield' | 'life' | 'ocean' | 'crimson' | 'custom'
     accentColor: '#e46f24',
-    base: 'warm',                 // 'warm' | 'neutral' | 'official'
+    base: 'warm',                 // 'warm' | 'obsidian' | 'endfield' | 'neutral' | 'official'
     uiDetails: true,              // top accent hairline, subtle dot-grid backdrop, chamfered feel
-    chatBackground: 'grid',       // 'grid' | 'diagonal' | 'horizon' | 'plain' | 'random' | 'off'
+    chatBackground: 'grid',       // 'grid' | 'diagonal' | 'horizon' | 'endfield' | 'plain' | 'random' | 'off'
+
+    // Live task feedback & mini-games
+    taskFeedback: true,           // 顶部流光识别线 + 运行计时 + 完成浮窗通知
+    taskSound: true,              // 任务完成轻提示音
+    miniGameEnabled: true,        // 莱茵终端小游戏盒 (Alt+Shift+G)
 
     // Resume / tray-restore effects
     resumeEffect: 'rhine',        // 'rhine' (莱茵终端开屏) | 'random' | 'scan' | 'iris' | 'glitch' | 'off'
@@ -158,13 +165,18 @@
     out.rhineDuration = clampNum(src.rhineDuration, 1500, 15000, DEFAULTS.rhineDuration);
 
     out.uiTheme = src.uiTheme !== undefined ? Boolean(src.uiTheme) : DEFAULTS.uiTheme;
-    out.accent = pickEnum(src.accent, ['rhine', 'life', 'ocean', 'crimson', 'custom'], DEFAULTS.accent);
+    out.compatMode = src.compatMode !== undefined ? Boolean(src.compatMode) : DEFAULTS.compatMode;
+    out.accent = pickEnum(src.accent, ['rhine', 'endfield', 'life', 'ocean', 'crimson', 'custom'], DEFAULTS.accent);
     out.accentColor = typeof src.accentColor === 'string' && HEX_RE.test(src.accentColor.trim())
       ? src.accentColor.trim()
       : DEFAULTS.accentColor;
-    out.base = pickEnum(src.base, ['warm', 'neutral', 'official'], DEFAULTS.base);
+    out.base = pickEnum(src.base, ['warm', 'obsidian', 'endfield', 'neutral', 'official'], DEFAULTS.base);
     out.uiDetails = src.uiDetails !== undefined ? Boolean(src.uiDetails) : DEFAULTS.uiDetails;
-    out.chatBackground = pickEnum(src.chatBackground, ['grid', 'diagonal', 'horizon', 'plain', 'random', 'off'], DEFAULTS.chatBackground);
+    out.chatBackground = pickEnum(src.chatBackground, ['grid', 'diagonal', 'horizon', 'endfield', 'plain', 'random', 'off'], DEFAULTS.chatBackground);
+
+    out.taskFeedback = src.taskFeedback !== undefined ? Boolean(src.taskFeedback) : DEFAULTS.taskFeedback;
+    out.taskSound = src.taskSound !== undefined ? Boolean(src.taskSound) : DEFAULTS.taskSound;
+    out.miniGameEnabled = src.miniGameEnabled !== undefined ? Boolean(src.miniGameEnabled) : DEFAULTS.miniGameEnabled;
 
     out.resumeEffect = pickEnum(src.resumeEffect, ['rhine', 'random', 'scan', 'iris', 'glitch', 'off'], DEFAULTS.resumeEffect);
     out.resumeTrigger = pickEnum(src.resumeTrigger, ['hidden', 'away', 'always'], DEFAULTS.resumeTrigger);
