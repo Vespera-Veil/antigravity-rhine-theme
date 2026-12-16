@@ -1,6 +1,6 @@
 # Antigravity Rhine Theme (`antigravity-rhine-theme` v1.0.0)
 
-为 **Antigravity Desktop** 打造的莱茵生命（Rhine Lab）× 黑曜石（Obsidian）× 终末地（Endfield）美术风格启动动画、视觉工作台与战术小游戏扩展。
+为 **Antigravity Desktop** 打造的莱茵生命（Rhine Lab）× 终末地（Endfield）美术风格启动动画、视觉工作台与战术小游戏扩展。
 
 核心设计原则：**零外部 npm 依赖、极低侵入（仅 1 行容错挂钩）、纯设计变量（Token-only）主题、0fps 闲置零功耗、完全不影响 Antigravity 正常使用与官方自动更新**。
 
