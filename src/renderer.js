@@ -104,6 +104,13 @@
     }
   }
 
+  var inlinePackRequested = false;
+  function requestInlinePack() {
+    if (state.isPreview || inlinePackRequested) return;
+    inlinePackRequested = true;
+    try { console.debug('__AGY_RHINE_NEED_ASSETS__pack_inline'); } catch (_) {}
+  }
+
   function receiveAssets(patch) {
     if (!patch || typeof patch !== 'object') return;
     if (!state.assets) state.assets = { audio: {}, images: {} };
@@ -120,6 +127,9 @@
       state.assets.pack = patch.pack;
       state.resolvedSceneUrl = '';
     }
+    if (patch.packDataUrls) {
+      state.assets.packDataUrls = Object.assign({}, state.assets.packDataUrls || {}, patch.packDataUrls);
+    }
     var remaining = [];
     var readyFns = [];
     state.assetWaiters.forEach(function (w) {
@@ -128,7 +138,7 @@
     });
     state.assetWaiters = remaining;
     readyFns.forEach(function (fn) { try { fn(); } catch (_) {} });
-    if (patch.pack) {
+    if (patch.pack || patch.packDataUrls || patch.images) {
       renderChatCanvas();
       syncDockPackStatus();
       pushGameContext();
@@ -289,6 +299,7 @@
     if (!state.splashActive) {
       renderChatCanvas();
       syncParticles();
+      scheduleEnhanceNativeUi();
     }
 
     syncWatermarkText();
@@ -309,6 +320,8 @@
 
   function resolvePackUrl(rel) {
     if (!rel) return '';
+    var inlineMap = state.assets && state.assets.packDataUrls;
+    if (inlineMap && inlineMap[rel]) return inlineMap[rel];
     var base = (state.assets && state.assets.packBaseUrl) ? state.assets.packBaseUrl : '/assets/packs/';
     return base + rel.split('/').map(encodeURIComponent).join('/');
   }
@@ -498,6 +511,9 @@
       // plain
       canvas.innerHTML = baseFrame + '<div class="rc-wordmark">' + word + '</div>';
     }
+    canvas.querySelectorAll('.rc-rhine-logo').forEach(function (im) {
+      im.addEventListener('error', requestInlinePack, { once: true });
+    });
   }
 
   function persistConfig() {
@@ -1019,6 +1035,7 @@
       if (state.splashActive) return;
       renderChatCanvas();
       syncParticles();
+      scheduleEnhanceNativeUi();
       if (!badgeEl) mountChrome();
     }, 80);
   }
@@ -1038,6 +1055,7 @@
         syncTitleBarOverlay('theme');
         renderChatCanvas();
         syncParticles();
+        scheduleEnhanceNativeUi();
         if (!badgeEl) mountChrome();
       },
     };
@@ -1275,14 +1293,16 @@
     });
   })();
 
-  /* ── Chrome: Watermark, Unified Corner Bar, Effort Slider & Rhine Dock ──── */
+  /* ── Chrome: Watermark, Unified Corner Bar, Particle Effort Slider & Dock ── */
   var dockEl = null;
   var cornerBarEl = null;
   var badgeEl = null;
   var gameBtnEl = null;
   var effortBtnEl = null;
   var effortPopEl = null;
-  var effortMatrixRaf = 0;
+  var effortPopSlider = null;
+  var activeSparkWidgets = [];
+  var enhanceQueued = false;
 
   function syncGameBtn(isOpen) {
     if (gameBtnEl) {
@@ -1313,48 +1333,268 @@
     if (lb) lb.textContent = meta.label;
   }
 
-  function stopEffortMatrix() {
-    if (effortMatrixRaf) {
-      cancelAnimationFrame(effortMatrixRaf);
-      effortMatrixRaf = 0;
-    }
+  function wakeAllSparkWidgets() {
+    activeSparkWidgets = activeSparkWidgets.filter(function (w) { return w && w.el && w.el.isConnected; });
+    activeSparkWidgets.forEach(function (w) { w.syncSparks(); });
   }
 
   function syncEffortMatrix() {
-    if (!effortPopEl || effortPopEl.hidden || doc.hidden || currentEffortIdx() !== 3) {
-      stopEffortMatrix();
-      return;
-    }
-    var canvas = effortPopEl.querySelector('.agyre-matrix');
-    if (!canvas) { stopEffortMatrix(); return; }
-    if (effortMatrixRaf) return;
+    wakeAllSparkWidgets();
+  }
 
-    var startAt = 0;
-    var tick = function (ts) {
-      if (!effortPopEl || effortPopEl.hidden || doc.hidden || currentEffortIdx() !== 3) {
-        effortMatrixRaf = 0;
+  function createParticleEffortSlider(opts) {
+    var levels = (opts && Array.isArray(opts.levels) && opts.levels.length >= 2) ? opts.levels : EFFORT_META;
+    var maxIdx = levels.length - 1;
+    var curIdx = Math.min(maxIdx, Math.max(0, Math.round(Number(opts && opts.value) || 0)));
+    var onChange = (opts && typeof opts.onChange === 'function') ? opts.onChange : function () {};
+
+    var card = doc.createElement('div');
+    card.className = 'agyre-glow-card';
+    var stopsHtml = levels.map(function (lv, i) {
+      return '<span data-sidx="' + i + '"' + (i === curIdx ? ' data-on="1"' : '') + '>' + lv.label + '</span>';
+    }).join('');
+    card.innerHTML =
+      '<div class="agyre-glow-top">' +
+        '<span class="agyre-glow-title"><i></i><span>' + ((opts && opts.title) || '推理等级') + '</span></span>' +
+        '<span class="agyre-glow-badge">' + (levels[curIdx] ? levels[curIdx].label : '') + '</span>' +
+      '</div>' +
+      '<div class="agyre-glow-track" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="' + maxIdx + '" aria-valuenow="' + curIdx + '">' +
+        '<div class="agyre-glow-fill"><canvas class="agyre-sparks"></canvas></div>' +
+        '<i class="agyre-glow-thumb"></i>' +
+      '</div>' +
+      '<div class="agyre-glow-stops">' + stopsHtml + '</div>';
+
+    var track = card.querySelector('.agyre-glow-track');
+    var badge = card.querySelector('.agyre-glow-badge');
+    var canvas = card.querySelector('.agyre-sparks');
+    var ctx = canvas.getContext('2d');
+    var rafId = 0;
+    var lastTs = 0;
+    var sparks = [];
+    for (var i = 0; i < 18; i++) {
+      sparks.push({
+        x: Math.random(),
+        y: 0.14 + Math.random() * 0.72,
+        vx: 0.04 + Math.random() * 0.1,
+        vy: (Math.random() - 0.5) * 0.16,
+        r: 0.9 + Math.random() * 1.5,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    function applyVisual(idx) {
+      curIdx = Math.min(maxIdx, Math.max(0, Math.round(idx)));
+      var p = maxIdx > 0 ? curIdx / maxIdx : 1;
+      track.style.setProperty('--agyre-p', String(p));
+      track.setAttribute('aria-valuenow', String(curIdx));
+      if (badge && levels[curIdx]) badge.textContent = levels[curIdx].label;
+      card.querySelectorAll('.agyre-glow-stops span').forEach(function (sp, k) {
+        sp.setAttribute('data-on', k === curIdx ? '1' : '0');
+      });
+    }
+
+    function syncSparks() {
+      var reduced = false;
+      try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) {}
+      var visible = Boolean(card.isConnected && !doc.hidden && !reduced && card.offsetParent !== null);
+      if (!visible) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        lastTs = 0;
         return;
       }
-      if (!startAt) startAt = ts;
-      var w = canvas.clientWidth || 260;
-      var h = canvas.clientHeight || 7;
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      var mctx = canvas.getContext('2d');
-      mctx.clearRect(0, 0, w, h);
-      var phase = (ts - startAt) * 0.004;
-      for (var x = 3; x < w; x += 6) {
-        for (var y = 1.5; y < h; y += 3) {
-          var v = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(x * 0.16 - phase + y * 0.9));
-          mctx.fillStyle = 'rgba(255, 248, 220, ' + (v * 0.55).toFixed(2) + ')';
-          mctx.fillRect(x, y, 1.5, 1.5);
+      if (rafId) return;
+      var step = function (ts) {
+        if (!card.isConnected || doc.hidden || card.offsetParent === null) {
+          rafId = 0;
+          lastTs = 0;
+          return;
+        }
+        var dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+        lastTs = ts;
+        var w = canvas.clientWidth || 160;
+        var h = canvas.clientHeight || 28;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.clearRect(0, 0, w, h);
+        for (var j = 0; j < sparks.length; j++) {
+          var s = sparks[j];
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.phase += dt * 4.2;
+          if (s.x > 1.04) { s.x = -0.02; s.y = 0.14 + Math.random() * 0.72; }
+          if (s.y < 0.12 || s.y > 0.88) s.vy *= -1;
+          var alpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(s.phase));
+          ctx.fillStyle = j % 3 === 0 ? 'rgba(255, 255, 255, ' + alpha.toFixed(2) + ')' : 'rgba(255, 232, 148, ' + (alpha * 0.9).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        rafId = requestAnimationFrame(step);
+      };
+      rafId = requestAnimationFrame(step);
+    }
+
+    function setValue(idx, emit) {
+      applyVisual(idx);
+      syncSparks();
+      if (emit) onChange(curIdx);
+    }
+
+    var pickFromX = function (clientX) {
+      var rect = track.getBoundingClientRect();
+      var ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+      var next = Math.round(ratio * maxIdx);
+      if (next !== curIdx) setValue(next, true);
+      else applyVisual(next);
+    };
+    track.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      pickFromX(ev.clientX);
+      var onMove = function (e2) { pickFromX(e2.clientX); };
+      var onUp = function () {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    track.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') { ev.preventDefault(); setValue(curIdx - 1, true); }
+      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') { ev.preventDefault(); setValue(curIdx + 1, true); }
+    });
+    card.querySelectorAll('.agyre-glow-stops span').forEach(function (sp) {
+      sp.addEventListener('click', function () {
+        setValue(Number(sp.getAttribute('data-sidx')), true);
+      });
+    });
+
+    applyVisual(curIdx);
+    var widget = { el: card, setValue: function (idx) { setValue(idx, false); }, syncSparks: syncSparks };
+    card.__agySliderWidget = widget;
+    activeSparkWidgets.push(widget);
+    requestAnimationFrame(syncSparks);
+    return widget;
+  }
+
+  /* ── Native Antigravity UI Enhancer (In-Place Liquid Glass & Effort Slider) */
+  var TIER_RE = /^(?:minimal|off|fast|instant|low|medium|med|high|extra|max|极速|关闭|即答|低|中|高|最高|超高)$/i;
+  function enhanceNativeUi() {
+    enhanceQueued = false;
+    if (!doc.body) return;
+    var cfg = state.config;
+    var enable = Boolean(cfg.uiTheme && !cfg.compatMode);
+
+    // 1. Tag active chat composer containers for optical Liquid Glass
+    doc.querySelectorAll('textarea, [contenteditable="true"], .mock-composer').forEach(function (el) {
+      if (el.closest('#agy-rhine-dock') || el.closest('#agy-rhine-game') || el.closest('#agy-rhine-effort-pop')) return;
+      if (el.offsetParent === null) return;
+      var box = el.classList.contains('mock-composer') ? el : null;
+      if (!box) {
+        var cur = el.parentElement;
+        for (var step = 0; step < 5 && cur && cur !== doc.body; step++) {
+          var r = cur.getBoundingClientRect();
+          if (r.width >= 300 && r.height >= 44 && r.height <= 420) {
+            box = cur;
+          }
+          cur = cur.parentElement;
         }
       }
-      effortMatrixRaf = requestAnimationFrame(tick);
-    };
-    effortMatrixRaf = requestAnimationFrame(tick);
+      if (box) {
+        if (enable && cfg.uiGlass) box.setAttribute('data-agy-glass-composer', '1');
+        else box.removeAttribute('data-agy-glass-composer');
+      }
+    });
+
+    // 2. Tag open native popovers / dialogs / menus for optical Liquid Glass
+    doc.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper] > *, .mock-native-pop').forEach(function (pop) {
+      if (pop.id && pop.id.indexOf('agy-rhine') === 0) return;
+      if (pop.offsetParent === null) return;
+      if (enable && cfg.uiGlass) pop.setAttribute('data-agy-glass-pop', '1');
+      else pop.removeAttribute('data-agy-glass-pop');
+    });
+
+    // 3. Detect & replace native Reasoning Effort button groups in-place (preserving React nodes!)
+    if (!enable || !cfg.effortSlider) return;
+    var hosts = [];
+    doc.querySelectorAll('[data-agy-effort-host], [data-agy-glass-pop="1"]').forEach(function (container) {
+      if (container.offsetParent === null || container.getAttribute('data-agy-effort-mounted') === '1') return;
+      hosts.push(container);
+    });
+
+    hosts.forEach(function (host) {
+      var targetGroup = host.hasAttribute('data-agy-effort-host') ? host : null;
+      var btns = [];
+      if (targetGroup) {
+        btns = Array.prototype.slice.call(targetGroup.querySelectorAll('button, [role="radio"], [role="option"]'));
+      } else {
+        // Auto-detect a horizontal button/radio cluster with 3-5 reasoning tier labels
+        var candidates = host.querySelectorAll('div, fieldset');
+        for (var i = 0; i < candidates.length; i++) {
+          var kids = Array.prototype.slice.call(candidates[i].children).filter(function (c) {
+            return c.tagName === 'BUTTON' || c.getAttribute('role') === 'radio' || c.getAttribute('role') === 'option';
+          });
+          if (kids.length >= 3 && kids.length <= 5 && kids.every(function (k) { return TIER_RE.test((k.textContent || '').trim()); })) {
+            targetGroup = candidates[i];
+            btns = kids;
+            break;
+          }
+        }
+      }
+      if (!targetGroup || btns.length < 3 || btns.length > 5) return;
+
+      host.setAttribute('data-agy-effort-mounted', '1');
+      var levels = btns.map(function (b) {
+        var txt = (b.textContent || '').trim();
+        return { label: txt || '·' };
+      });
+      var activeIdx = btns.findIndex(function (b) {
+        return b.getAttribute('aria-selected') === 'true' ||
+          b.getAttribute('aria-checked') === 'true' ||
+          b.getAttribute('data-state') === 'checked' ||
+          b.getAttribute('data-active') === '1' ||
+          b.getAttribute('aria-pressed') === 'true';
+      });
+      if (activeIdx < 0) activeIdx = Math.min(levels.length - 1, currentEffortIdx());
+
+      targetGroup.setAttribute('data-agy-native-hidden', '1');
+      var widget = createParticleEffortSlider({
+        title: host.getAttribute('data-agy-effort-title') || '推理等级',
+        levels: levels,
+        value: activeIdx,
+        onChange: function (idx) {
+          var targetBtn = btns[idx];
+          if (targetBtn && typeof targetBtn.click === 'function') {
+            try { targetBtn.click(); } catch (_) {}
+          }
+          var scaled = levels.length <= 1 ? 2 : Math.round((idx / (levels.length - 1)) * 3);
+          setEffortLevel(scaled);
+        },
+      });
+      targetGroup.parentNode.insertBefore(widget.el, targetGroup.nextSibling);
+    });
+  }
+
+  var uiObserver = null;
+  function scheduleEnhanceNativeUi() {
+    if (uiObserver === null && doc.body && typeof MutationObserver === 'function') {
+      uiObserver = new MutationObserver(function (muts) {
+        var relevant = muts.some(function (m) {
+          var t = m.target;
+          if (!t || !t.closest) return false;
+          return !t.closest('#agy-rhine-dock') && !t.closest('#agy-rhine-game') && !t.closest('#agy-rhine-effort-pop') && !t.closest('#agy-rhine-corner-bar');
+        });
+        if (!relevant || enhanceQueued) return;
+        enhanceQueued = true;
+        requestAnimationFrame(enhanceNativeUi);
+      });
+      uiObserver.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-state', 'aria-expanded'] });
+    }
+    if (!enhanceQueued) {
+      enhanceQueued = true;
+      requestAnimationFrame(enhanceNativeUi);
+    }
   }
 
   function injectEffortDirective() {
@@ -1362,7 +1602,6 @@
     var meta = EFFORT_META[lvl] || EFFORT_META[2];
     var prefixRe = /^\[思考强度:[^\]]*\]\s*/;
 
-    // Look for an active editor/composer box outside Rhine Dock
     var candidates = Array.prototype.slice.call(doc.querySelectorAll(
       '.mock-composer input, textarea, [contenteditable="true"]'
     )).filter(function (el) {
@@ -1401,31 +1640,25 @@
     effortPopEl.innerHTML =
       '<div class="agyre-head">' +
         '<span class="agyre-title"><i></i><span>思考强度 // REASONING</span></span>' +
-        '<div style="display:flex;align-items:center;gap:8px;">' +
-          '<span class="agyre-val-badge">高</span>' +
-          '<button type="button" class="agyrd-close agyre-close" title="关闭">×</button>' +
-        '</div>' +
+        '<button type="button" class="agyrd-close agyre-close" title="关闭">×</button>' +
       '</div>' +
       '<div class="agyre-quick-row">' +
         '<button type="button" class="agyre-instant" aria-pressed="false">⚡ 即答</button>' +
         '<span class="agyre-desc">深度分步推演（默认）</span>' +
       '</div>' +
-      '<div class="agyre-ends"><span>更快</span><span>更深</span></div>' +
-      '<div class="agyre-track" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2">' +
-        '<div class="agyre-rail">' +
-          '<div class="agyre-fill"><canvas class="agyre-matrix"></canvas></div>' +
-          '<i class="agyre-stop" style="--k:0"></i>' +
-          '<i class="agyre-stop" style="--k:0.3333"></i>' +
-          '<i class="agyre-stop" style="--k:0.6667"></i>' +
-          '<i class="agyre-stop" style="--k:1"></i>' +
-          '<i class="agyre-thumb"></i>' +
-        '</div>' +
-      '</div>' +
-      '<div class="agyre-scale"><span>即答</span><span>低</span><span>高·默认</span><span>最高</span></div>' +
+      '<div class="agyre-slider-slot"></div>' +
       '<div class="agyre-foot">' +
         '<button type="button" class="agyre-inject-btn">应用指令到对话</button>' +
         '<span class="agyre-hint">Alt+Shift+E</span>' +
       '</div>';
+
+    effortPopSlider = createParticleEffortSlider({
+      title: '推理等级',
+      levels: EFFORT_META,
+      value: currentEffortIdx(),
+      onChange: setEffortLevel,
+    });
+    effortPopEl.querySelector('.agyre-slider-slot').appendChild(effortPopSlider.el);
 
     effortPopEl.querySelector('.agyre-close').addEventListener('click', function () { setEffortPopOpen(false); });
     effortPopEl.querySelector('.agyre-instant').addEventListener('click', function () {
@@ -1437,28 +1670,6 @@
       setEffortPopOpen(false);
     });
 
-    var track = effortPopEl.querySelector('.agyre-track');
-    var pickFromPointer = function (clientX) {
-      var rect = track.getBoundingClientRect();
-      var ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
-      setEffortLevel(Math.round(ratio * 3));
-    };
-    track.addEventListener('pointerdown', function (ev) {
-      ev.preventDefault();
-      pickFromPointer(ev.clientX);
-      var onMove = function (e2) { pickFromPointer(e2.clientX); };
-      var onUp = function () {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    });
-    track.addEventListener('keydown', function (ev) {
-      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') { ev.preventDefault(); setEffortLevel(currentEffortIdx() - 1); }
-      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') { ev.preventDefault(); setEffortLevel(currentEffortIdx() + 1); }
-    });
-
     doc.body.appendChild(effortPopEl);
     syncEffortPop();
   }
@@ -1467,17 +1678,9 @@
     if (!effortPopEl) return;
     var lvl = currentEffortIdx();
     var meta = EFFORT_META[lvl] || EFFORT_META[2];
-    var ratio = lvl / 3;
-    effortPopEl.querySelector('.agyre-val-badge').textContent = meta.label;
     effortPopEl.querySelector('.agyre-desc').textContent = meta.hint;
     effortPopEl.querySelector('.agyre-instant').setAttribute('aria-pressed', lvl === 0 ? 'true' : 'false');
-    var track = effortPopEl.querySelector('.agyre-track');
-    track.style.setProperty('--agyre-p', String(ratio));
-    track.setAttribute('aria-valuenow', String(lvl));
-    effortPopEl.querySelectorAll('.agyre-stop').forEach(function (st, idx) {
-      st.setAttribute('data-on', idx <= lvl ? '1' : '0');
-    });
-    syncEffortMatrix();
+    if (effortPopSlider) effortPopSlider.setValue(lvl);
   }
 
   function setEffortPopOpen(open) {
@@ -1489,7 +1692,7 @@
       if (dockEl && !dockEl.hidden) setDockOpen(false);
       syncEffortPop();
     } else {
-      stopEffortMatrix();
+      wakeAllSparkWidgets();
     }
   }
 
@@ -1636,7 +1839,7 @@
         '<div class="agyrd-head">' +
           '<div>' +
             '<div class="agyrd-title"><i></i><span>RHINE LAB · WORKBENCH</span></div>' +
-            '<div class="agyrd-sub">THEME · GLASS · FX · EFFORT v1.2.0</div>' +
+            '<div class="agyrd-sub">THEME · GLASS · FX · EFFORT v1.2.1</div>' +
           '</div>' +
           '<button type="button" class="agyrd-close" title="关闭">×</button>' +
         '</div>' +
@@ -1762,7 +1965,7 @@
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="agyrd-foot"><span>Alt+Shift+R/G/E 快捷键</span><span>v1.2.0</span></div>';
+        '<div class="agyrd-foot"><span>Alt+Shift+R/G/E 快捷键</span><span>v1.2.1</span></div>';
 
       dockEl.querySelector('.agyrd-close').addEventListener('click', function () { setDockOpen(false); });
       dockEl.querySelectorAll('.agyrd-tab').forEach(function (tabBtn) {
@@ -1935,6 +2138,7 @@
     openGames: openGames,
     toggleGames: toggleGames,
     syncGameBtn: syncGameBtn,
+    requestInlinePack: requestInlinePack,
     setEffortLevel: setEffortLevel,
     toggleEffortPop: toggleEffortPop,
     togglePanel: toggleDock,

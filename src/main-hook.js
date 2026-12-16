@@ -176,6 +176,31 @@ function loadImageDataUrls(keys) {
   return out;
 }
 
+let cachedPackInlineDataUrls = null;
+function loadPackInlineDataUrls() {
+  if (cachedPackInlineDataUrls) return cachedPackInlineDataUrls;
+  const out = {};
+  const akRoot = path.join(ASSETS_DIR, 'packs', 'arknights');
+  for (const sub of ['factions', 'td', 'items', 'sprites']) {
+    const dirPath = path.join(akRoot, sub);
+    try {
+      if (!fs.existsSync(dirPath)) continue;
+      for (const name of fs.readdirSync(dirPath)) {
+        const ext = path.extname(name).toLowerCase();
+        const mime = ASSET_MIME[ext];
+        if (!mime) continue;
+        const full = path.join(dirPath, name);
+        const st = fs.statSync(full);
+        if (st.size <= 0 || st.size > 300000) continue;
+        const rel = 'arknights/' + sub + '/' + name;
+        out[rel] = 'data:' + mime + ';base64,' + fs.readFileSync(full).toString('base64');
+      }
+    } catch (_) {}
+  }
+  cachedPackInlineDataUrls = out;
+  return out;
+}
+
 const srcFileCache = new Map();
 function readSrcFile(name, allowCached = false) {
   const full = path.join(__dirname, name);
@@ -1478,7 +1503,7 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
     : {};
 
   const imageKeys = new Set();
-  if (cfg.uiTheme && !cfg.compatMode && (cfg.chatBackground === 'diagonal' || cfg.chatBackground === 'random')) {
+  if (cfg.uiTheme && !cfg.compatMode && cfg.chatBackground !== 'off' && cfg.chatBackground !== 'plain' && cfg.chatBackground !== 'prism') {
     imageKeys.add('barsLight');
     imageKeys.add('barsDark');
   }
@@ -1501,6 +1526,12 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
   try {
     const electron = require('electron');
     if (!electron || !electron.app) return;
+
+    try {
+      electron.app.whenReady().then(() => {
+        ensureDefaultPackProtocol(electron);
+      }).catch(() => {});
+    } catch (_) {}
 
     // Non-invasive read-only tap on `agent:update-active-count` IPC so we know
     // accurately when Antigravity AI agents start/finish without DOM scraping.
@@ -1634,7 +1665,10 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
                 patch.packBaseUrl = SPLASH_SCHEME + '://app/assets/packs/';
                 patch.pack = scanPackAssets();
               }
-              if ((patch.audio || patch.images || patch.pack) && !contents.isDestroyed?.()) {
+              if (kind === 'pack_inline' || kind === 'all') {
+                patch.packDataUrls = loadPackInlineDataUrls();
+              }
+              if ((patch.audio || patch.images || patch.pack || patch.packDataUrls) && !contents.isDestroyed?.()) {
                 const js = 'window.__AGY_RHINE_API__?.receiveAssets?.(' + safeJsonForScript(patch) + ');';
                 void contents.executeJavaScript(js, true).catch(() => {});
               }

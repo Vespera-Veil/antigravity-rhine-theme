@@ -169,21 +169,77 @@
     }
     .mock-composer {
       margin-top: auto;
+      position: relative;
       background: var(--card);
       border: 1px solid var(--card-border);
-      border-radius: var(--radius-xl);
-      padding: 14px 16px;
+      border-radius: 16px;
+      padding: 10px 14px 12px;
       display: flex;
-      gap: 12px;
-      align-items: center;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mock-comp-top {
+      display: flex;
+      gap: 10px;
+      font-size: 11px;
+      opacity: 0.68;
+      padding-bottom: 6px;
+      border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
     }
     .mock-composer input {
-      flex: 1;
+      width: 100%;
       background: transparent;
       border: none;
       color: var(--foreground);
       font-size: 14px;
       outline: none;
+      padding: 2px 0;
+    }
+    .mock-comp-bot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .mock-comp-chip {
+      background: transparent;
+      border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+      color: inherit;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .mock-native-pop {
+      position: absolute;
+      left: 14px;
+      bottom: 108%;
+      width: 310px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34);
+      z-index: 40;
+    }
+    .mock-native-pop[hidden] { display: none; }
+    .mock-native-tiers {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .mock-native-tiers button {
+      flex: 1;
+      padding: 5px 6px;
+      font-size: 11px;
+      background: var(--secondary);
+      color: inherit;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .mock-native-tiers button[aria-selected="true"] {
+      border-color: var(--primary);
+      font-weight: 700;
     }
   </style>
 </head>
@@ -243,8 +299,8 @@
         </div>
 
         <div class="mock-card">
-          <h3>04 // LIVE TELEMETRY &amp; INTERACTIVE FX (v1.2.0)</h3>
-          <p style="margin:0;font-size:13px;color:var(--secondary-foreground);">液态透明玻璃、点击准星波纹、鼠标拖尾、莱茵思考强度滑块（Alt+Shift+E）与三合一小游戏（Alt+Shift+G）。</p>
+          <h3>04 // LIVE TELEMETRY &amp; INTERACTIVE FX (v1.2.1)</h3>
+          <p style="margin:0;font-size:13px;color:var(--secondary-foreground);">原生折射液态玻璃、点击准星波纹、鼠标拖尾、嵌入式粒子思考滑块（Alt+Shift+E）与三合一小游戏（Alt+Shift+G）。</p>
           <div class="mock-btns">
             <button class="mock-btn" id="btn-bg-lt">孤星轨道背景</button>
             <button class="mock-btn" id="btn-bg-prism">黑曜石棱镜</button>
@@ -262,8 +318,29 @@
       </div>
 
       <div class="mock-composer">
-        <input type="text" placeholder="在这里感受莱茵生命主题的暖白纸张 / 暖炭黑、橙色强调与机械切角质感…">
-        <button class="mock-btn primary">发送</button>
+        <div class="mock-native-pop" id="mock-model-pop" hidden>
+          <div style="font-size:10px;opacity:.6;font-family:monospace;letter-spacing:.1em;">GEMINI SERIES · REASONING PREVIEW</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;">
+            <strong style="font-size:14px;">Gemini 4 Flash</strong>
+            <span id="mock-tier-badge" style="font-size:11px;opacity:.75;">High</span>
+          </div>
+          <div class="mock-native-tiers" data-agy-effort-host="1" data-agy-effort-title="推理等级">
+            <button type="button" aria-selected="false">Low</button>
+            <button type="button" aria-selected="false">Medium</button>
+            <button type="button" aria-selected="true">High</button>
+            <button type="button" aria-selected="false">Extra</button>
+          </div>
+        </div>
+        <div class="mock-comp-top">
+          <span>This Computer</span>
+          <span>·</span>
+          <span>No Project</span>
+        </div>
+        <input type="text" placeholder="Ask anything, @ to mention, / for actions">
+        <div class="mock-comp-bot">
+          <button type="button" class="mock-comp-chip" id="btn-mock-model">Gemini 4 <span id="mock-chip-lvl">High</span> ▾</button>
+          <button type="button" class="mock-btn primary" style="border-radius:999px;padding:6px 14px;">发送</button>
+        </div>
       </div>
     </main>
   </div>
@@ -362,6 +439,20 @@
           api.openGames('snake');
         };
         document.getElementById('btn-2048').onclick = function () { api.openGames('2048'); };
+
+        var mockPop = document.getElementById('mock-model-pop');
+        document.getElementById('btn-mock-model').onclick = function () {
+          mockPop.hidden = !mockPop.hidden;
+        };
+        mockPop.querySelectorAll('[data-agy-effort-host] button').forEach(function (btn) {
+          btn.onclick = function () {
+            mockPop.querySelectorAll('[data-agy-effort-host] button').forEach(function (x) {
+              x.setAttribute('aria-selected', x === btn ? 'true' : 'false');
+            });
+            document.getElementById('mock-tier-badge').textContent = btn.textContent;
+            document.getElementById('mock-chip-lvl').textContent = btn.textContent;
+          };
+        });
       };
       document.body.appendChild(s);
     })();

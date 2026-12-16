@@ -26,13 +26,26 @@
 
   /* ── Shared Image Preloader & WebAudio Synth SFX ────────────────────────── */
   var imgCache = Object.create(null);
+  var inlineRequested = false;
+  function notifyEnginesImageReady() {
+    if (tdEngine) {
+      tdEngine.refreshRoster?.();
+      tdEngine.drawOnce?.();
+    }
+    if (snakeEngine) snakeEngine.drawOnce?.();
+    if (g2048Engine) g2048Engine.render?.();
+  }
+
   function resolvePackImg(category, key) {
     var pack = (gameCtx.assets && gameCtx.assets.pack) || {};
     var bucket = pack[category];
     if (!bucket || !bucket[key]) return null;
-    var base = (gameCtx.assets && gameCtx.assets.packBaseUrl) ? gameCtx.assets.packBaseUrl : '/assets/packs/';
-    var url = base + bucket[key].split('/').map(encodeURIComponent).join('/');
-    var cacheKey = url;
+    var rel = bucket[key];
+    var inlineMap = (gameCtx.assets && gameCtx.assets.packDataUrls) || {};
+    var url = inlineMap[rel]
+      ? inlineMap[rel]
+      : (((gameCtx.assets && gameCtx.assets.packBaseUrl) ? gameCtx.assets.packBaseUrl : '/assets/packs/') + rel.split('/').map(encodeURIComponent).join('/'));
+    var cacheKey = rel + '|' + (inlineMap[rel] ? 'data' : 'url');
     if (imgCache[cacheKey]) {
       return imgCache[cacheKey].ok ? imgCache[cacheKey].el : null;
     }
@@ -41,8 +54,14 @@
     imgCache[cacheKey] = rec;
     im.onload = function () {
       rec.ok = true;
-      if (isOpen && activeTab === '2048' && g2048Engine) g2048Engine.render();
-      if (isOpen && activeTab === 'td' && tdEngine) tdEngine.refreshRoster();
+      notifyEnginesImageReady();
+    };
+    im.onerror = function () {
+      delete imgCache[cacheKey];
+      if (!inlineRequested && !inlineMap[rel]) {
+        inlineRequested = true;
+        try { window.__AGY_RHINE_API__?.requestInlinePack?.(); } catch (_) {}
+      }
     };
     im.src = url;
     return null;
@@ -919,7 +938,7 @@
     });
 
     resetGame();
-    return { start: start, stop: stop, refreshRoster: refreshRoster };
+    return { start: start, stop: stop, refreshRoster: refreshRoster, drawOnce: draw };
   }
 
   /* ══════════════════════════════════════════════════════════════════════════
@@ -1530,6 +1549,7 @@
     return {
       start: start,
       stop: stop,
+      drawOnce: draw,
       setSkin: function (s) {
         if (s === 'slug' || s === 'si_dragon') {
           skin = s;
@@ -1846,6 +1866,7 @@
     isOpen = true;
     container.hidden = false;
     switchTab(tab || activeTab);
+    notifyEnginesImageReady();
     updateBanner();
     try { window.__AGY_RHINE_API__?.syncGameBtn?.(true); } catch (_) {}
   }
@@ -1927,10 +1948,8 @@
           snakeEngine.setSkin(ctx.config.snakeSkin);
         }
       }
-      if (isOpen) {
-        warmPackImages();
-        if (activeTab === '2048' && g2048Engine) g2048Engine.render();
-      }
+      warmPackImages();
+      notifyEnginesImageReady();
     },
     setTaskState: function (busy, elapsedSec, justFinished) {
       taskState.busy = Boolean(busy);

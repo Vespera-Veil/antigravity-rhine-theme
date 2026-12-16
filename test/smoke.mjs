@@ -117,6 +117,8 @@ check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   const theme = fs.readFileSync(path.join(ROOT, 'src', 'theme.css'), 'utf8');
   assert.ok(theme.includes('html[data-agy-rhine="1"]'));
   assert.ok(theme.includes('data-agy-glass="1"'));
+  assert.ok(theme.includes('data-agy-glass-composer="1"'));
+  assert.ok(theme.includes('.agyre-glow-track'));
   assert.ok(theme.includes('#agy-rhine-fx'));
   assert.ok(theme.includes('#agy-rhine-corner-bar'));
   assert.ok(theme.includes('#agy-rhine-effort-pop'));
@@ -137,6 +139,8 @@ check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   assert.ok(gamesJs.includes('祀最帅气的龙'));
   assert.ok(gamesJs.includes('acid-slug-hd'));
   assert.ok(gamesJs.includes('castSkill'));
+  assert.ok(gamesJs.includes('drawOnce'));
+  assert.ok(gamesJs.includes('requestInlinePack'));
   const accessCss = fs.readFileSync(path.join(ROOT, 'src', 'splash-access.css'), 'utf8');
   assert.ok(accessCss.includes('#agy-startup-root'));
   assert.ok(!accessCss.includes('#dsh-startup-root'));
@@ -152,6 +156,11 @@ check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   assert.ok(renderer.includes('initPointerFx'));
   assert.ok(renderer.includes('setEffortLevel'));
   assert.ok(renderer.includes('injectEffortDirective'));
+  assert.ok(renderer.includes('createParticleEffortSlider'));
+  assert.ok(renderer.includes('enhanceNativeUi'));
+  const mainHook = fs.readFileSync(path.join(ROOT, 'src', 'main-hook.js'), 'utf8');
+  assert.ok(mainHook.includes('loadPackInlineDataUrls'));
+  assert.ok(mainHook.includes('app.whenReady'));
   const srv = fs.readFileSync(path.join(ROOT, 'scripts', 'preview-server.mjs'), 'utf8');
   assert.ok(srv.includes('/api/packs'));
 });
