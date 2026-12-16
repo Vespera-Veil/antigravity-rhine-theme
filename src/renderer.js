@@ -56,6 +56,7 @@
     lastResumeKind: '',
     lastResumeAt: 0,
     resolvedBg: '',
+    resolvedSceneUrl: '',
     agentCount: 0,
     taskBusy: false,
     taskStartedAt: 0,
@@ -104,6 +105,13 @@
     if (patch.images) {
       state.assets.images = Object.assign({}, state.assets.images || {}, patch.images);
     }
+    if (patch.packBaseUrl) {
+      state.assets.packBaseUrl = patch.packBaseUrl;
+    }
+    if (patch.pack) {
+      state.assets.pack = patch.pack;
+      state.resolvedSceneUrl = '';
+    }
     var remaining = [];
     var readyFns = [];
     state.assetWaiters.forEach(function (w) {
@@ -112,6 +120,11 @@
     });
     state.assetWaiters = remaining;
     readyFns.forEach(function (fn) { try { fn(); } catch (_) {} });
+    if (patch.pack) {
+      renderChatCanvas();
+      syncDockPackStatus();
+      pushGameContext();
+    }
   }
 
   function hasBundleKind(kind) {
@@ -249,6 +262,8 @@
       html.setAttribute('data-agy-base', cfg.base || 'warm');
       html.setAttribute('data-agy-details', cfg.uiDetails ? '1' : '0');
       html.setAttribute('data-agy-bg', cfg.chatBackground || 'grid');
+      html.style.setProperty('--rc-scene-opacity', String(cfg.bgOpacity != null ? cfg.bgOpacity : 0.36));
+      html.style.setProperty('--rc-scene-blur', String(cfg.bgBlur != null ? cfg.bgBlur : 2) + 'px');
     } else {
       html.removeAttribute('data-agy-rhine');
       html.removeAttribute('data-agy-details');
@@ -260,6 +275,7 @@
 
     if (!state.splashActive) {
       renderChatCanvas();
+      syncParticles();
     }
 
     syncWatermarkText();
@@ -269,7 +285,39 @@
     var gameBtn = doc.getElementById('agy-rhine-game-btn');
     if (gameBtn) gameBtn.hidden = !(cfg.showBadge && cfg.miniGameEnabled);
 
+    pushGameContext();
     if (!state.splashActive) syncTitleBarOverlay('theme');
+  }
+
+  function resolvePackUrl(rel) {
+    if (!rel) return '';
+    var base = (state.assets && state.assets.packBaseUrl) ? state.assets.packBaseUrl : '/assets/packs/';
+    return base + rel.split('/').map(encodeURIComponent).join('/');
+  }
+
+  function resolveSceneUrl(cfg) {
+    var pack = (state.assets && state.assets.pack) || {};
+    var bgs = pack.bgs || {};
+    var customBgs = Array.isArray(pack.customBgs) ? pack.customBgs : [];
+    var allRels = Object.keys(bgs).map(function (k) { return bgs[k]; }).concat(customBgs);
+    if (!allRels.length) return '';
+
+    var pick = cfg.bgScene || 'rhine-indoor';
+    if (pick === 'custom' && customBgs.length > 0) {
+      if (!state.resolvedSceneUrl || customBgs.indexOf(state.resolvedSceneUrl) < 0) {
+        state.resolvedSceneUrl = customBgs[Math.floor(Math.random() * customBgs.length)];
+      }
+      return resolvePackUrl(state.resolvedSceneUrl);
+    }
+    if (pick === 'random') {
+      if (!state.resolvedSceneUrl || allRels.indexOf(state.resolvedSceneUrl) < 0) {
+        state.resolvedSceneUrl = allRels[Math.floor(Math.random() * allRels.length)];
+      }
+      return resolvePackUrl(state.resolvedSceneUrl);
+    }
+    var rel = bgs[pick] || allRels[0];
+    state.resolvedSceneUrl = rel;
+    return resolvePackUrl(rel);
   }
 
   function renderChatCanvas() {
@@ -287,10 +335,13 @@
       doc.body.appendChild(canvas);
     }
 
+    var sceneUrlPreview = resolveSceneUrl(cfg);
     var mode = cfg.chatBackground || 'grid';
     if (mode === 'random') {
       if (!state.resolvedBg) {
-        var opts = ['grid', 'diagonal', 'horizon', 'endfield', 'plain'];
+        var opts = sceneUrlPreview
+          ? ['scene', 'scene', 'grid', 'diagonal', 'horizon', 'endfield']
+          : ['grid', 'diagonal', 'horizon', 'endfield', 'plain'];
         state.resolvedBg = opts[Math.floor(Math.random() * opts.length)];
       }
       mode = state.resolvedBg;
@@ -298,9 +349,16 @@
       state.resolvedBg = mode;
     }
 
+    if (mode === 'scene' && !sceneUrlPreview) {
+      mode = 'grid';
+    }
+
     var dark = detectDarkMode();
-    var code = cfg.rhineCode || 'RL-AGY/1.0';
+    var code = cfg.rhineCode || 'RL-AGY/1.1';
     var word = (cfg.rhineTitle || 'ANTIGRAVITY').split(/\s+/)[0];
+    var pack = (state.assets && state.assets.pack) || {};
+    var rhineLogoRel = pack.factions && pack.factions.logo_rhine;
+    var logoHtml = rhineLogoRel ? '<img class="rc-rhine-logo" src="' + resolvePackUrl(rhineLogoRel) + '" alt="" decoding="async">' : '';
     var baseFrame =
       '<i class="rc-halo"></i>' +
       '<i class="rc-grid"></i>' +
@@ -308,7 +366,18 @@
       '<i class="rc-corner rc-c-bl"></i><i class="rc-corner rc-c-br"></i>' +
       '<i class="rc-ruler"></i>';
 
-    if (mode === 'grid') {
+    if (mode === 'scene') {
+      var sceneLabel = String(cfg.bgScene || 'rhine-indoor').toUpperCase();
+      canvas.innerHTML =
+        '<div class="rc-scene-wrap">' +
+          '<img class="rc-scene-img" src="' + sceneUrlPreview + '" alt="" decoding="async">' +
+          '<div class="rc-scene-scrim"></div>' +
+        '</div>' +
+        baseFrame +
+        logoHtml +
+        '<div class="rc-panel-tag">ARCHIVE SCENE // ' + sceneLabel + '</div>' +
+        '<div class="rc-wordmark">' + word + '</div>';
+    } else if (mode === 'grid') {
       var cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map(function (c) { return '<span>' + c + '</span>'; }).join('');
       var rows = ['02', '03', '04', '05', '06', '07'].map(function (r) { return '<span>' + r + '</span>'; }).join('');
       var sealSvg =
@@ -408,6 +477,139 @@
     applyTheme();
     syncPanelInputs();
     if (shouldSave !== false) persistConfig();
+  }
+
+  /* ── Ambient Originium Dust Particle Overlay (strict 0fps when idle) ───── */
+  var partState = {
+    canvas: null,
+    ctx: null,
+    rafId: 0,
+    lastTs: 0,
+    motes: [],
+    mx: 0.5,
+    my: 0.5,
+    pointerBound: false,
+  };
+
+  function initMotes(w, h) {
+    var arr = [];
+    for (var i = 0; i < 24; i++) {
+      arr.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 10,
+        vy: -5 - Math.random() * 11,
+        size: 1.5 + Math.random() * 2.6,
+        alpha: 0.16 + Math.random() * 0.32,
+        phase: Math.random() * Math.PI * 2,
+        rot: Math.random() * Math.PI,
+      });
+    }
+    partState.motes = arr;
+  }
+
+  function stopParticles() {
+    if (partState.rafId) {
+      cancelAnimationFrame(partState.rafId);
+      partState.rafId = 0;
+    }
+    partState.lastTs = 0;
+    if (partState.canvas) {
+      partState.canvas.hidden = true;
+    }
+  }
+
+  function syncParticles() {
+    if (!doc.body) return;
+    var cfg = state.config;
+    var reduced = false;
+    try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) {}
+    var active = Boolean(
+      cfg.uiTheme &&
+      !cfg.compatMode &&
+      cfg.bgParticles &&
+      !state.splashActive &&
+      !reduced &&
+      !doc.hidden &&
+      (typeof doc.hasFocus !== 'function' || doc.hasFocus())
+    );
+    if (!active) {
+      stopParticles();
+      return;
+    }
+
+    if (!partState.canvas) {
+      var c = doc.createElement('canvas');
+      c.id = 'agy-rhine-particles';
+      c.setAttribute('aria-hidden', 'true');
+      doc.body.appendChild(c);
+      partState.canvas = c;
+      partState.ctx = c.getContext('2d');
+      if (!partState.pointerBound) {
+        partState.pointerBound = true;
+        window.addEventListener('pointermove', function (ev) {
+          partState.mx = ev.clientX / Math.max(1, window.innerWidth);
+          partState.my = ev.clientY / Math.max(1, window.innerHeight);
+        }, { passive: true });
+      }
+    }
+
+    partState.canvas.hidden = false;
+    if (partState.rafId) return;
+
+    var tick = function (ts) {
+      if (!partState.canvas || partState.canvas.hidden) {
+        partState.rafId = 0;
+        return;
+      }
+      if (partState.lastTs && ts - partState.lastTs < 32) {
+        partState.rafId = requestAnimationFrame(tick);
+        return;
+      }
+      var dt = partState.lastTs ? Math.min(0.08, (ts - partState.lastTs) / 1000) : 0.032;
+      partState.lastTs = ts;
+
+      var w = window.innerWidth || 1280;
+      var h = window.innerHeight || 800;
+      if (partState.canvas.width !== w || partState.canvas.height !== h) {
+        partState.canvas.width = w;
+        partState.canvas.height = h;
+      }
+      if (!partState.motes.length) initMotes(w, h);
+
+      var ctx = partState.ctx;
+      var acc = resolveAccentColors(state.config);
+      var dark = detectDarkMode();
+      var hex = dark ? acc.dark : acc.light;
+
+      ctx.clearRect(0, 0, w, h);
+      var offX = (partState.mx - 0.5) * -18;
+      var offY = (partState.my - 0.5) * -12;
+
+      for (var i = 0; i < partState.motes.length; i++) {
+        var m = partState.motes[i];
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        m.phase += dt * 1.8;
+        m.rot += dt * 0.45;
+        if (m.y < -12) { m.y = h + 12; m.x = Math.random() * w; }
+        if (m.x < -12) m.x = w + 12;
+        if (m.x > w + 12) m.x = -12;
+
+        var px = m.x + offX * (m.size * 0.25);
+        var py = m.y + offY * (m.size * 0.25);
+        var pulse = 0.6 + 0.4 * Math.sin(m.phase);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(m.rot);
+        ctx.globalAlpha = m.alpha * pulse * (dark ? 0.9 : 0.65);
+        ctx.fillStyle = i % 3 === 0 ? hex : (dark ? '#e8e4dc' : '#4a4740');
+        ctx.fillRect(-m.size * 0.5, -m.size * 0.5, m.size, m.size);
+        ctx.restore();
+      }
+      partState.rafId = requestAnimationFrame(tick);
+    };
+    partState.rafId = requestAnimationFrame(tick);
   }
 
   /* ── Live AI Task Execution Telemetry, Chime & Toast ────────────────────── */
@@ -542,6 +744,7 @@
     setTimeout(function () {
       if (state.splashActive) return;
       renderChatCanvas();
+      syncParticles();
       if (!badgeEl) mountChrome();
     }, 80);
   }
@@ -551,6 +754,7 @@
       deferUntilSmooth: !state.isPreview,
       onStart: function () {
         state.splashActive = true;
+        stopParticles();
         syncTitleBarOverlay('hide');
         try { console.debug('__AGY_RHINE_READY__'); } catch (_) {}
       },
@@ -559,6 +763,7 @@
         state.splashHandle = null;
         syncTitleBarOverlay('theme');
         renderChatCanvas();
+        syncParticles();
         if (!badgeEl) mountChrome();
       },
     };
@@ -755,6 +960,7 @@
     var blurredAt = 0;
     doc.addEventListener('visibilitychange', function () {
       updateIdleAttr();
+      syncParticles();
       if (doc.visibilityState === 'hidden') {
         hiddenAt = Date.now();
       } else if (doc.visibilityState === 'visible') {
@@ -775,9 +981,11 @@
     window.addEventListener('blur', function () {
       blurredAt = Date.now();
       updateIdleAttr();
+      syncParticles();
     });
     window.addEventListener('focus', function () {
       updateIdleAttr();
+      syncParticles();
       if (!blurredAt) return;
       var awayMs = Date.now() - blurredAt;
       blurredAt = 0;
@@ -799,10 +1007,20 @@
     }
   }
 
+  function pushGameContext() {
+    if (window.__AGY_RHINE_GAMES__ && typeof window.__AGY_RHINE_GAMES__.setContext === 'function') {
+      window.__AGY_RHINE_GAMES__.setContext({
+        assets: state.assets,
+        config: state.config,
+      });
+    }
+  }
+
   function openGames(tab) {
     ensureBundle('minigames', function () {
       var G = window.__AGY_RHINE_GAMES__;
       if (!G) return;
+      pushGameContext();
       if (typeof G.setTaskState === 'function') {
         var sec = state.taskBusy ? Math.max(0, Math.floor((Date.now() - state.taskStartedAt) / 1000)) : 0;
         G.setTaskState(state.taskBusy, sec, state.taskJustFinished);
@@ -815,12 +1033,23 @@
     ensureBundle('minigames', function () {
       var G = window.__AGY_RHINE_GAMES__;
       if (!G) return;
+      pushGameContext();
       if (typeof G.setTaskState === 'function') {
         var sec = state.taskBusy ? Math.max(0, Math.floor((Date.now() - state.taskStartedAt) / 1000)) : 0;
         G.setTaskState(state.taskBusy, sec, state.taskJustFinished);
       }
       G.toggle(tab);
     });
+  }
+
+  function syncDockPackStatus() {
+    if (!dockEl) return;
+    var el = dockEl.querySelector('#agyrd-pack-status-text');
+    if (!el) return;
+    var cnt = (state.assets && state.assets.pack && state.assets.pack.count) || 0;
+    el.innerHTML = cnt > 0
+      ? '素材包已就绪 <b>' + cnt + ' 项</b>（含自定义）'
+      : '未安装素材包 · 可运行 <b>下载明日方舟素材包.cmd</b>';
   }
 
   function mountChrome() {
@@ -892,7 +1121,7 @@
         '<div class="agyrd-head">' +
           '<div>' +
             '<div class="agyrd-title"><i></i><span>RHINE LAB · WORKBENCH</span></div>' +
-            '<div class="agyrd-sub">THEME · SPLASH · GAMES · COMPAT v1.0.0</div>' +
+            '<div class="agyrd-sub">THEME · SPLASH · GAMES · COMPAT v1.1.0</div>' +
           '</div>' +
           '<button type="button" class="agyrd-close" title="关闭">×</button>' +
         '</div>' +
@@ -916,6 +1145,7 @@
                 '<option value="official">保留原版底色</option>' +
               '</select></div>' +
               '<div class="agyrd-row"><label for="agyrd-chatBackground">聊天窗口背景</label><select id="agyrd-chatBackground">' +
+                '<option value="scene">场景原画 (CG素材包)</option>' +
                 '<option value="grid">档案图纸（B-02/印章）</option>' +
                 '<option value="diagonal">对角板条</option>' +
                 '<option value="horizon">地平线测绘</option>' +
@@ -924,6 +1154,20 @@
                 '<option value="random">每次随机</option>' +
                 '<option value="off">关闭</option>' +
               '</select></div>' +
+              '<div class="agyrd-pack-status"><span id="agyrd-pack-status-text">检查素材包...</span><button type="button" class="agyrd-mini-btn agyrd-btn" style="padding:2px 7px;font-size:10px;" data-act="refresh-pack">扫描</button></div>' +
+              '<div class="agyrd-row"><label for="agyrd-bgScene">场景原画</label><select id="agyrd-bgScene">' +
+                '<option value="rhine-indoor">莱茵总控大厅</option>' +
+                '<option value="rhine-corridor">莱茵实验长廊</option>' +
+                '<option value="rhine-meeting">莱茵会议室</option>' +
+                '<option value="rhine-ecolab">生态科实验室</option>' +
+                '<option value="lone-trail-sky">孤星天穹</option>' +
+                '<option value="stargate">星门激活</option>' +
+                '<option value="custom">自定义目录 (custom/)</option>' +
+                '<option value="random">每次随机场景</option>' +
+              '</select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-bgOpacity">场景浓度</label><div class="agyrd-range-wrap"><input id="agyrd-bgOpacity" class="agyrd-range" type="range" min="0.10" max="0.75" step="0.02"><span id="agyrd-bgOpacity-val" class="agyrd-range-val">36%</span></div></div>' +
+              '<div class="agyrd-row"><label for="agyrd-bgBlur">景深柔化</label><div class="agyrd-range-wrap"><input id="agyrd-bgBlur" class="agyrd-range" type="range" min="0" max="16" step="1"><span id="agyrd-bgBlur-val" class="agyrd-range-val">2px</span></div></div>' +
+              '<div class="agyrd-row"><label for="agyrd-bgParticles">悬浮源石尘埃微光</label><input id="agyrd-bgParticles" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-uiDetails">细节装饰（顶线/点阵/选中条）</label><input id="agyrd-uiDetails" type="checkbox"></div>' +
             '</div>' +
             '<div class="agyrd-sec">' +
@@ -970,10 +1214,15 @@
               '<div class="agyrd-row"><label for="agyrd-taskFeedback">任务执行光束与完成提示</label><input id="agyrd-taskFeedback" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-taskSound">任务完成轻提示音</label><input id="agyrd-taskSound" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-miniGameEnabled">显示底部 GAMES 入口</label><input id="agyrd-miniGameEnabled" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-gameSound">小游戏合成音效</label><input id="agyrd-gameSound" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-snakeSkin">贪吃蛇主角外观</label><select id="agyrd-snakeSkin">' +
+                '<option value="slug">源石虫 (Rhine Slug)</option>' +
+                '<option value="si_dragon">祀画的龙（终末地简笔画）</option>' +
+              '</select></div>' +
               '<div class="agyrd-actions">' +
-                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="open-td">启动·源石防线 (塔防)</button>' +
-                '<button type="button" class="agyrd-btn" data-act="open-2048">启动·源石 2048</button>' +
-                '<button type="button" class="agyrd-btn" data-act="demo-busy">测试·任务运行态</button>' +
+                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="open-td">启动·源石防线 (2.5D塔防)</button>' +
+                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="open-snake">启动·贪吃源石虫 / 祀龙</button>' +
+                '<button type="button" class="agyrd-btn" data-act="open-2048">启动·材料 2048</button>' +
                 '<button type="button" class="agyrd-btn" data-act="demo-done">测试·任务完成态</button>' +
               '</div>' +
             '</div>' +
@@ -998,7 +1247,7 @@
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="agyrd-foot"><span>Alt+Shift+R 面板 · Alt+Shift+G 游戏</span><span>v1.0.0</span></div>';
+        '<div class="agyrd-foot"><span>Alt+Shift+R 面板 · Alt+Shift+G 游戏</span><span>v1.1.0</span></div>';
 
       dockEl.querySelector('.agyrd-close').addEventListener('click', function () { setDockOpen(false); });
       dockEl.querySelectorAll('.agyrd-tab').forEach(function (tabBtn) {
@@ -1016,16 +1265,45 @@
         var el = dockEl.querySelector('#agyrd-' + id);
         if (el) el.addEventListener('change', function () { var p = {}; p[id] = el.value; updateConfig(p, true); });
       };
-      ['uiTheme', 'uiDetails', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'compatMode'].forEach(bindBool);
-      ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId'].forEach(bindVal);
+      ['uiTheme', 'uiDetails', 'bgParticles', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'gameSound', 'compatMode'].forEach(bindBool);
+      ['base', 'chatBackground', 'bgScene', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(bindVal);
 
+      var bindNumRange = function (id, suffix, scale) {
+        var el = dockEl.querySelector('#agyrd-' + id);
+        if (!el) return;
+        el.addEventListener('input', function () {
+          var vEl = dockEl.querySelector('#agyrd-' + id + '-val');
+          if (vEl) vEl.textContent = Math.round(Number(el.value) * scale) + suffix;
+          var p = {};
+          p[id] = Number(el.value);
+          updateConfig(p, false);
+        });
+        el.addEventListener('change', function () {
+          var p = {};
+          p[id] = Number(el.value);
+          updateConfig(p, true);
+        });
+      };
+      bindNumRange('bgOpacity', '%', 100);
+      bindNumRange('bgBlur', 'px', 1);
+
+      dockEl.querySelector('[data-act="refresh-pack"]').addEventListener('click', function () {
+        if (state.isPreview) {
+          fetch('/api/packs').then(function (r) { return r.json(); }).then(receiveAssets).catch(function () {});
+        } else {
+          try { console.debug('__AGY_RHINE_NEED_ASSETS__pack'); } catch (_) {}
+        }
+      });
       dockEl.querySelector('[data-act="replay-access"]').addEventListener('click', function () { setDockOpen(false); playSplash('access'); });
       dockEl.querySelector('[data-act="replay-rhine"]').addEventListener('click', function () { setDockOpen(false); playSplash('rhine'); });
       dockEl.querySelector('[data-act="test-resume"]').addEventListener('click', function () { setDockOpen(false); playResumeEffect(state.config.resumeEffect === 'off' ? 'scan' : state.config.resumeEffect); });
       dockEl.querySelector('[data-act="refresh-canvas"]').addEventListener('click', function () {
         state.resolvedBg = '';
-        if (state.config.chatBackground !== 'random') {
-          var cycle = ['grid', 'diagonal', 'horizon', 'endfield', 'plain'];
+        state.resolvedSceneUrl = '';
+        if (state.config.chatBackground === 'scene' && state.config.bgScene === 'random') {
+          renderChatCanvas();
+        } else if (state.config.chatBackground !== 'random') {
+          var cycle = ['scene', 'grid', 'diagonal', 'horizon', 'endfield', 'plain'];
           var nextIdx = (cycle.indexOf(state.config.chatBackground) + 1) % cycle.length;
           updateConfig({ chatBackground: cycle[nextIdx] }, true);
         } else {
@@ -1033,8 +1311,8 @@
         }
       });
       dockEl.querySelector('[data-act="open-td"]').addEventListener('click', function () { setDockOpen(false); openGames('td'); });
+      dockEl.querySelector('[data-act="open-snake"]').addEventListener('click', function () { setDockOpen(false); openGames('snake'); });
       dockEl.querySelector('[data-act="open-2048"]').addEventListener('click', function () { setDockOpen(false); openGames('2048'); });
-      dockEl.querySelector('[data-act="demo-busy"]').addEventListener('click', function () { onAgentCount(1); });
       dockEl.querySelector('[data-act="demo-done"]').addEventListener('click', function () { onAgentCount(1); setTimeout(function () { onAgentCount(0); }, 180); });
       dockEl.querySelector('[data-act="toggle-badge"]').addEventListener('click', function () {
         updateConfig({ showBadge: !state.config.showBadge }, true);
@@ -1054,14 +1332,24 @@
   function syncPanelInputs() {
     if (!dockEl) return;
     var c = state.config;
-    ['uiTheme', 'uiDetails', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'compatMode'].forEach(function (id) {
+    ['uiTheme', 'uiDetails', 'bgParticles', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'gameSound', 'compatMode'].forEach(function (id) {
       var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.checked = Boolean(c[id]);
     });
-    ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId'].forEach(function (id) {
+    ['base', 'chatBackground', 'bgScene', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(function (id) {
       var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.value = c[id] != null ? String(c[id]) : '';
     });
+    var opEl = dockEl.querySelector('#agyrd-bgOpacity');
+    if (opEl) opEl.value = String(c.bgOpacity != null ? c.bgOpacity : 0.36);
+    var opVal = dockEl.querySelector('#agyrd-bgOpacity-val');
+    if (opVal) opVal.textContent = Math.round((c.bgOpacity != null ? c.bgOpacity : 0.36) * 100) + '%';
+    var blEl = dockEl.querySelector('#agyrd-bgBlur');
+    if (blEl) blEl.value = String(c.bgBlur != null ? c.bgBlur : 2);
+    var blVal = dockEl.querySelector('#agyrd-bgBlur-val');
+    if (blVal) blVal.textContent = Math.round(c.bgBlur != null ? c.bgBlur : 2) + 'px';
+
+    syncDockPackStatus();
     var toggleBtn = dockEl.querySelector('[data-act="toggle-badge"]');
     if (toggleBtn) toggleBtn.textContent = c.showBadge ? '隐藏角落图标' : '恢复角落图标';
     dockEl.querySelectorAll('.agyrd-sw').forEach(function (btn) {

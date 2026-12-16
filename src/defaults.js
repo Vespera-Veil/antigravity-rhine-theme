@@ -67,7 +67,7 @@
     // Rhine terminal splash style
     rhineTitle: 'ANTIGRAVITY',
     rhineSubtitle: 'RHINE LAB STYLE · AGENTIC INTELLIGENCE DIVISION',
-    rhineCode: 'RL-AGY/1.0',
+    rhineCode: 'RL-AGY/1.1',
     rhineExit: 'random',          // 'random' | 'doors' | 'decode' | 'glitch' | 'iris'
     rhineDuration: 4500,
 
@@ -78,12 +78,18 @@
     accentColor: '#e46f24',
     base: 'warm',                 // 'warm' | 'obsidian' | 'endfield' | 'neutral' | 'official'
     uiDetails: true,              // top accent hairline, subtle dot-grid backdrop, chamfered feel
-    chatBackground: 'grid',       // 'grid' | 'diagonal' | 'horizon' | 'endfield' | 'plain' | 'random' | 'off'
+    chatBackground: 'random',     // 'scene' | 'grid' | 'diagonal' | 'horizon' | 'endfield' | 'plain' | 'random' | 'off'
+    bgScene: 'rhine-indoor',      // 'rhine-indoor' | 'rhine-corridor' | 'rhine-meeting' | 'rhine-ecolab' | 'lone-trail-sky' | 'stargate' | 'custom' | 'random'
+    bgOpacity: 0.36,              // 场景原画不透明度 (0.10 - 0.75)
+    bgBlur: 2,                    // 场景原画柔化模糊 (0 - 16 px)
+    bgParticles: true,            // 轻量悬浮源石尘埃微光粒子
 
     // Live task feedback & mini-games
     taskFeedback: true,           // 顶部流光识别线 + 运行计时 + 完成浮窗通知
     taskSound: true,              // 任务完成轻提示音
     miniGameEnabled: true,        // 莱茵终端小游戏盒 (Alt+Shift+G)
+    snakeSkin: 'slug',            // 'slug' (源石虫) | 'si_dragon' (终末地祀画的龙)
+    gameSound: true,              // 小游戏合成音效
 
     // Resume / tray-restore effects
     resumeEffect: 'rhine',        // 'rhine' (莱茵终端开屏) | 'random' | 'scan' | 'iris' | 'glitch' | 'off'
@@ -172,11 +178,17 @@
       : DEFAULTS.accentColor;
     out.base = pickEnum(src.base, ['warm', 'obsidian', 'endfield', 'neutral', 'official'], DEFAULTS.base);
     out.uiDetails = src.uiDetails !== undefined ? Boolean(src.uiDetails) : DEFAULTS.uiDetails;
-    out.chatBackground = pickEnum(src.chatBackground, ['grid', 'diagonal', 'horizon', 'endfield', 'plain', 'random', 'off'], DEFAULTS.chatBackground);
+    out.chatBackground = pickEnum(src.chatBackground, ['scene', 'grid', 'diagonal', 'horizon', 'endfield', 'plain', 'random', 'off'], DEFAULTS.chatBackground);
+    out.bgScene = pickEnum(src.bgScene, ['rhine-indoor', 'rhine-corridor', 'rhine-meeting', 'rhine-ecolab', 'lone-trail-sky', 'stargate', 'custom', 'random'], DEFAULTS.bgScene);
+    out.bgOpacity = clampNum(src.bgOpacity, 0.1, 0.75, DEFAULTS.bgOpacity);
+    out.bgBlur = clampNum(src.bgBlur, 0, 16, DEFAULTS.bgBlur);
+    out.bgParticles = src.bgParticles !== undefined ? Boolean(src.bgParticles) : DEFAULTS.bgParticles;
 
     out.taskFeedback = src.taskFeedback !== undefined ? Boolean(src.taskFeedback) : DEFAULTS.taskFeedback;
     out.taskSound = src.taskSound !== undefined ? Boolean(src.taskSound) : DEFAULTS.taskSound;
     out.miniGameEnabled = src.miniGameEnabled !== undefined ? Boolean(src.miniGameEnabled) : DEFAULTS.miniGameEnabled;
+    out.snakeSkin = pickEnum(src.snakeSkin, ['slug', 'si_dragon'], DEFAULTS.snakeSkin);
+    out.gameSound = src.gameSound !== undefined ? Boolean(src.gameSound) : DEFAULTS.gameSound;
 
     out.resumeEffect = pickEnum(src.resumeEffect, ['rhine', 'random', 'scan', 'iris', 'glitch', 'off'], DEFAULTS.resumeEffect);
     out.resumeTrigger = pickEnum(src.resumeTrigger, ['hidden', 'away', 'always'], DEFAULTS.resumeTrigger);

@@ -743,6 +743,118 @@ function buildRhineOverlayHtml(sessionData) {
 </html>`;
 }
 
+const ASSET_MIME = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg',
+};
+const PACK_IMG_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+const ASSETS_DIR = path.join(ROOT_DIR, 'assets');
+
+function scanPackDirImages(dirPath, urlPrefix, outObj) {
+  let count = 0;
+  try {
+    if (!fs.existsSync(dirPath)) return 0;
+    for (const name of fs.readdirSync(dirPath)) {
+      const ext = path.extname(name).toLowerCase();
+      if (!PACK_IMG_EXTS.has(ext)) continue;
+      const full = path.join(dirPath, name);
+      if (fs.statSync(full).size <= 0) continue;
+      outObj[path.basename(name, ext)] = urlPrefix + name;
+      count++;
+    }
+  } catch (_) {}
+  return count;
+}
+
+function scanPackAssets() {
+  const packsRoot = path.join(ASSETS_DIR, 'packs');
+  const akRoot = path.join(packsRoot, 'arknights');
+  const pack = {
+    bgs: {},
+    customBgs: [],
+    factions: {},
+    td: {},
+    items: {},
+    sprites: {},
+    count: 0,
+  };
+  pack.count += scanPackDirImages(path.join(akRoot, 'bg'), 'arknights/bg/', pack.bgs);
+  pack.count += scanPackDirImages(path.join(akRoot, 'factions'), 'arknights/factions/', pack.factions);
+  pack.count += scanPackDirImages(path.join(akRoot, 'td'), 'arknights/td/', pack.td);
+  pack.count += scanPackDirImages(path.join(akRoot, 'items'), 'arknights/items/', pack.items);
+  pack.count += scanPackDirImages(path.join(akRoot, 'sprites'), 'arknights/sprites/', pack.sprites);
+  try {
+    const customDir = path.join(packsRoot, 'custom');
+    if (fs.existsSync(customDir)) {
+      for (const name of fs.readdirSync(customDir)) {
+        const ext = path.extname(name).toLowerCase();
+        if (!PACK_IMG_EXTS.has(ext)) continue;
+        const full = path.join(customDir, name);
+        if (fs.statSync(full).size > 0) {
+          pack.customBgs.push('custom/' + name);
+          pack.count++;
+        }
+      }
+    }
+  } catch (_) {}
+  return pack;
+}
+
+function handleAssetProtocolPath(pathname) {
+  if (!pathname.startsWith('/assets/')) return null;
+  let rel = '';
+  try {
+    rel = decodeURIComponent(pathname.slice('/assets/'.length));
+  } catch (_) {
+    return null;
+  }
+  const full = path.resolve(ASSETS_DIR, rel);
+  if (!full.startsWith(ASSETS_DIR + path.sep)) return null;
+  if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) return null;
+  const ext = path.extname(full).toLowerCase();
+  const mime = ASSET_MIME[ext];
+  if (!mime) return null;
+  const buf = fs.readFileSync(full);
+  return new Response(buf, {
+    status: 200,
+    headers: {
+      'content-type': mime,
+      'cache-control': 'public, max-age=3600',
+      'access-control-allow-origin': '*',
+    },
+  });
+}
+
+let defaultPackProtocolReady = false;
+function ensureDefaultPackProtocol(electron) {
+  if (defaultPackProtocolReady) return true;
+  try {
+    if (!schemePrivilegedRegistered || typeof Response !== 'function') return false;
+    const ses = electron && electron.session && electron.session.defaultSession;
+    if (!ses || !ses.protocol || typeof ses.protocol.handle !== 'function') return false;
+    ses.protocol.handle(SPLASH_SCHEME, (request) => {
+      try {
+        const u = new URL(request.url);
+        const resp = handleAssetProtocolPath(u.pathname);
+        if (resp) return resp;
+        return new Response('Not Found', { status: 404 });
+      } catch (_) {
+        return new Response('Error', { status: 500 });
+      }
+    });
+    defaultPackProtocolReady = true;
+    return true;
+  } catch (err) {
+    console.warn('[agy-rhine] Default session pack protocol skipped:', err.message);
+    return false;
+  }
+}
+
 function ensureSplashProtocol(electron) {
   if (splashProtocolState === 'ready') return true;
   if (splashProtocolState === 'failed') return false;
@@ -795,15 +907,9 @@ function ensureSplashProtocol(electron) {
             headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store' },
           });
         }
-        if (p === '/assets/images/bars-light.jpg' || p === '/assets/images/bars-dark.jpg' || p === '/assets/images/specimen.jpg') {
-          const file = path.basename(p);
-          const buf = loadRawImageBuffer(file);
-          if (buf) {
-            return new Response(buf, {
-              status: 200,
-              headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=3600' },
-            });
-          }
+        if (p.startsWith('/assets/')) {
+          const resp = handleAssetProtocolPath(p);
+          if (resp) return resp;
         }
         return new Response('Not Found', { status: 404 });
       } catch (err) {
@@ -1382,7 +1488,13 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
     imageKeys.add('specimen');
   }
   const images = imageKeys.size > 0 ? loadImageDataUrls(Array.from(imageKeys)) : {};
-  return { audio, images };
+  const pack = scanPackAssets();
+  return {
+    audio,
+    images,
+    packBaseUrl: SPLASH_SCHEME + '://app/assets/packs/',
+    pack,
+  };
 }
 
 (function attachElectronHook() {
@@ -1518,7 +1630,11 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
               if (kind === 'images' || kind === 'all') {
                 patch.images = loadImageDataUrls(['barsLight', 'barsDark', 'specimen']);
               }
-              if ((patch.audio || patch.images) && !contents.isDestroyed?.()) {
+              if (kind === 'pack' || kind === 'all') {
+                patch.packBaseUrl = SPLASH_SCHEME + '://app/assets/packs/';
+                patch.pack = scanPackAssets();
+              }
+              if ((patch.audio || patch.images || patch.pack) && !contents.isDestroyed?.()) {
                 const js = 'window.__AGY_RHINE_API__?.receiveAssets?.(' + safeJsonForScript(patch) + ');';
                 void contents.executeJavaScript(js, true).catch(() => {});
               }
@@ -1570,6 +1686,7 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
             const overlayActive = Boolean(activeOverlay && !activeOverlay.cleaned);
             const willSplash = overlayActive ? false : shouldPlaySplashNow(cfg);
             const supportsNativeRhineOverlay = ensureSplashProtocol(electron);
+            ensureDefaultPackProtocol(electron);
 
             // Clear old inserted CSS on reload so edits take effect cleanly
             for (const key of cssKeys) {

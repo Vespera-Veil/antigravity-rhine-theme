@@ -40,6 +40,7 @@ const jsFiles = [
   'scripts/install.mjs',
   'scripts/uninstall.mjs',
   'scripts/preview-server.mjs',
+  'scripts/fetch-arknights-pack.mjs',
 ];
 for (const rel of jsFiles) {
   check(`syntax check ${rel}`, () => {
@@ -55,13 +56,25 @@ check('config.json is valid and normalizes cleanly', () => {
   assert.equal(norm.identity, 'RHINE LAB');
   assert.equal(norm.identityId, '0001');
   assert.equal(norm.accessLevel, '3');
-  assert.equal(norm.rhineCode, 'RL-AGY/1.0');
+  assert.equal(norm.rhineCode, 'RL-AGY/1.1');
   assert.equal(norm.splashStyle, 'access');
   assert.equal(norm.accent, 'rhine');
   assert.equal(norm.compatMode, false);
   assert.equal(norm.taskFeedback, true);
   assert.equal(norm.taskSound, true);
   assert.equal(norm.miniGameEnabled, true);
+  assert.equal(norm.bgScene, 'rhine-indoor');
+  assert.equal(norm.bgOpacity, 0.36);
+  assert.equal(norm.bgBlur, 2);
+  assert.equal(norm.bgParticles, true);
+  assert.equal(norm.snakeSkin, 'slug');
+  assert.equal(norm.gameSound, true);
+
+  const sceneNorm = normalizeConfig({ chatBackground: 'scene', bgScene: 'lone-trail-sky', snakeSkin: 'si_dragon', bgOpacity: 0.99 });
+  assert.equal(sceneNorm.chatBackground, 'scene');
+  assert.equal(sceneNorm.bgScene, 'lone-trail-sky');
+  assert.equal(sceneNorm.snakeSkin, 'si_dragon');
+  assert.equal(sceneNorm.bgOpacity, 0.75);
   const acc = resolveAccentColors(norm);
   assert.equal(acc.light, '#e46f24');
   assert.equal(acc.dark, '#f0893e');
@@ -90,8 +103,8 @@ check('all audio and image assets exist and are non-empty', () => {
   }
 });
 
-// 4. CSS & renderer v1.0.0 contract check
-check('CSS stylesheets and renderer contracts exist', () => {
+// 4. CSS, mini-games & server v1.1.0 contract check
+check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   const theme = fs.readFileSync(path.join(ROOT, 'src', 'theme.css'), 'utf8');
   assert.ok(theme.includes('html[data-agy-rhine="1"]'));
   assert.ok(theme.includes('#agy-rhine-dock'));
@@ -99,9 +112,16 @@ check('CSS stylesheets and renderer contracts exist', () => {
   assert.ok(theme.includes('#agy-rhine-game-btn'));
   assert.ok(theme.includes('data-agy-base="obsidian"'));
   assert.ok(theme.includes('data-agy-base="endfield"'));
+  assert.ok(theme.includes('.rc-scene-img'));
+  assert.ok(theme.includes('#agy-rhine-particles'));
   const gamesCss = fs.readFileSync(path.join(ROOT, 'src', 'minigames.css'), 'utf8');
   assert.ok(gamesCss.includes('#agy-rhine-game'));
   assert.ok(gamesCss.includes('.agyrg-td-hud'));
+  assert.ok(gamesCss.includes('.agyrg-snake-canvas'));
+  const gamesJs = fs.readFileSync(path.join(ROOT, 'src', 'minigames.js'), 'utf8');
+  assert.ok(gamesJs.includes('createSnakeEngine'));
+  assert.ok(gamesJs.includes('si_dragon'));
+  assert.ok(gamesJs.includes('castSkill'));
   const accessCss = fs.readFileSync(path.join(ROOT, 'src', 'splash-access.css'), 'utf8');
   assert.ok(accessCss.includes('#agy-startup-root'));
   assert.ok(!accessCss.includes('#dsh-startup-root'));
@@ -113,6 +133,9 @@ check('CSS stylesheets and renderer contracts exist', () => {
   assert.ok(renderer.includes('onAgentCount'));
   assert.ok(renderer.includes('compatMode'));
   assert.ok(renderer.includes('endfield'));
+  assert.ok(renderer.includes('syncParticles'));
+  const srv = fs.readFileSync(path.join(ROOT, 'scripts', 'preview-server.mjs'), 'utf8');
+  assert.ok(srv.includes('/api/packs'));
 });
 
 // 5. Real ASAR round-trip verification on an isolated temp copy (NEVER touches live Antigravity)

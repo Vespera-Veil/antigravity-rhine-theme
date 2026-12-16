@@ -1,4 +1,5 @@
 state.json
+assets/packs/
 *.tmp
 *.bak
 *.orig

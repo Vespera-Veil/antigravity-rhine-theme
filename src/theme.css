@@ -613,6 +613,68 @@ html[data-agy-bg="off"] #agy-rhine-canvas {
   background: var(--rc-accent);
 }
 
+/* Mode: SCENE CG (Open-source / custom pack background + contrast scrim) */
+#agy-rhine-canvas .rc-scene-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#agy-rhine-canvas .rc-scene-img {
+  position: absolute;
+  inset: -18px;
+  width: calc(100% + 36px);
+  height: calc(100% + 36px);
+  object-fit: cover;
+  object-position: center;
+  opacity: var(--rc-scene-opacity, 0.36);
+  filter: blur(var(--rc-scene-blur, 2px)) saturate(1.08) contrast(1.04);
+  transform: scale(1.015);
+  transition: opacity 260ms ease;
+}
+html[data-agy-mode="light"] #agy-rhine-canvas .rc-scene-img {
+  opacity: calc(var(--rc-scene-opacity, 0.36) * 0.7);
+  filter: blur(var(--rc-scene-blur, 2px)) brightness(1.08) saturate(0.92);
+}
+#agy-rhine-canvas .rc-scene-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(62% 52% at 60% 56%,
+      color-mix(in srgb, var(--rc-accent) 12%, transparent) 0%,
+      color-mix(in srgb, var(--background, #171715) 64%, transparent) 66%,
+      color-mix(in srgb, var(--background, #171715) 90%, transparent) 100%),
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--background, #171715) 45%, transparent) 0%,
+      transparent 35%,
+      color-mix(in srgb, var(--background, #171715) 72%, transparent) 100%);
+}
+#agy-rhine-canvas .rc-rhine-logo {
+  position: absolute;
+  right: 34px;
+  top: 52px;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  opacity: 0.2;
+  pointer-events: none;
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--rc-accent) 30%, transparent));
+}
+html[data-agy-mode="light"] #agy-rhine-canvas .rc-rhine-logo {
+  opacity: 0.14;
+  filter: invert(0.85);
+}
+
+/* Ambient Originium Dust Particle Overlay (strict 0fps when idle/hidden) */
+#agy-rhine-particles {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 13;
+  pointer-events: none;
+  contain: strict;
+}
+
 @media (max-width: 960px) {
   #agy-rhine-canvas .rc-b02,
   #agy-rhine-canvas .rc-cols,
@@ -883,6 +945,40 @@ html[data-agy-idle="1"] #agy-rhine-game-btn i {
   background: color-mix(in srgb, var(--background, #151513) 65%, transparent);
   border-left: 2px solid var(--agy-rl-accent, #e46f24);
   margin-bottom: 9px;
+}
+.agyrd-range-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 146px;
+  max-width: 172px;
+}
+.agyrd-range {
+  flex: 1;
+  accent-color: var(--agy-rl-accent, #e46f24);
+  cursor: pointer;
+}
+.agyrd-range-val {
+  font-family: var(--agy-rl-mono);
+  font-size: 10.5px;
+  min-width: 34px;
+  text-align: right;
+  opacity: 0.85;
+}
+.agyrd-pack-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--agy-rl-mono);
+  font-size: 10px;
+  padding: 6px 9px;
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 14%, transparent);
+  background: color-mix(in srgb, var(--background, #151513) 55%, transparent);
+}
+.agyrd-pack-status b {
+  color: var(--agy-rl-accent, #e46f24);
 }
 .agyrd-plugin-card {
   border: 1px solid color-mix(in srgb, var(--foreground, #888) 14%, transparent);

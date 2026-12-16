@@ -243,16 +243,18 @@
         </div>
 
         <div class="mock-card">
-          <h3>04 // LIVE TELEMETRY &amp; GAMES</h3>
-          <p style="margin:0;font-size:13px;color:var(--secondary-foreground);">v1.0.0 风格预设、AI 任务运行/完成遥测通知与摸鱼战术小游戏（Alt+Shift+G）。</p>
+          <h3>04 // LIVE TELEMETRY &amp; GAMES (v1.1.0)</h3>
+          <p style="margin:0;font-size:13px;color:var(--secondary-foreground);">CG 场景底图与粒子氛围、AI 任务遥测与 2.5D 塔防 / 贪吃源石虫（祀画的龙）/ 材料 2048。</p>
           <div class="mock-btns">
+            <button class="mock-btn" id="btn-scene-cg">莱茵 CG 场景</button>
             <button class="mock-btn" id="btn-preset-endfield">终末地预设</button>
             <button class="mock-btn" id="btn-preset-obsidian">黑曜石预设</button>
             <button class="mock-btn" id="btn-compat">切换兼容模式</button>
-            <button class="mock-btn" id="btn-busy">模拟任务开始</button>
             <button class="mock-btn" id="btn-done">模拟任务完成</button>
-            <button class="mock-btn primary" id="btn-td">源石防线 (塔防)</button>
-            <button class="mock-btn" id="btn-2048">源石 2048</button>
+            <button class="mock-btn primary" id="btn-td">源石防线 (2.5D)</button>
+            <button class="mock-btn primary" id="btn-snake-slug">贪吃源石虫</button>
+            <button class="mock-btn primary" id="btn-snake-dragon">祀画的龙</button>
+            <button class="mock-btn" id="btn-2048">材料 2048</button>
           </div>
         </div>
       </div>
@@ -280,6 +282,12 @@
         if (saved) cfg = Object.assign(cfg, JSON.parse(saved));
       } catch (_) {}
 
+      let packInfo = { packBaseUrl: '/assets/packs/', pack: { bgs: {}, customBgs: [], factions: {}, td: {}, items: {}, sprites: {}, count: 0 } };
+      try {
+        const pRes = await fetch('/api/packs');
+        if (pRes.ok) packInfo = await pRes.json();
+      } catch (_) {}
+
       const params = new URLSearchParams(location.search);
       const autoPlay = params.get('autoplay') === '1';
 
@@ -295,6 +303,8 @@
             barsDark: '/assets/images/bars-dark.jpg',
             specimen: '/assets/images/specimen.jpg',
           },
+          packBaseUrl: packInfo.packBaseUrl || '/assets/packs/',
+          pack: packInfo.pack || {},
         },
       };
 
@@ -316,6 +326,9 @@
         document.querySelectorAll('[data-resume]').forEach(function (b) {
           b.onclick = function () { api.playResume(b.dataset.resume); };
         });
+        document.getElementById('btn-scene-cg').onclick = function () {
+          api.updateConfig({ compatMode: false, uiTheme: true, chatBackground: 'scene', bgScene: 'rhine-indoor' });
+        };
         document.getElementById('btn-preset-endfield').onclick = function () {
           api.updateConfig({ compatMode: false, uiTheme: true, base: 'endfield', accent: 'endfield', chatBackground: 'endfield' });
         };
@@ -325,12 +338,19 @@
         document.getElementById('btn-compat').onclick = function () {
           api.updateConfig({ compatMode: !api.getConfig().compatMode });
         };
-        document.getElementById('btn-busy').onclick = function () { api.onAgentCount(1); };
         document.getElementById('btn-done').onclick = function () {
           api.onAgentCount(1);
           setTimeout(function () { api.onAgentCount(0); }, 220);
         };
         document.getElementById('btn-td').onclick = function () { api.openGames('td'); };
+        document.getElementById('btn-snake-slug').onclick = function () {
+          api.updateConfig({ snakeSkin: 'slug' });
+          api.openGames('snake');
+        };
+        document.getElementById('btn-snake-dragon').onclick = function () {
+          api.updateConfig({ snakeSkin: 'si_dragon' });
+          api.openGames('snake');
+        };
         document.getElementById('btn-2048').onclick = function () { api.openGames('2048'); };
       };
       document.body.appendChild(s);

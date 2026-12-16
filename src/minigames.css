@@ -1,7 +1,9 @@
 /* ============================================================================
- * agy-rhine-theme — Rhine Lab × Endfield Tactical Mini-Game Suite (Lazy-loaded)
- *   - Game 1: Originium Defense (源石防线 · 明日方舟轻量塔防)
- *   - Game 2: Originium 2048 (源石矩阵 2048)
+ * agy-rhine-theme — Rhine Lab × Endfield Tactical Mini-Game Suite (v1.1.0)
+ *   - Game 1: Originium Defense 2.5D (源石防线 · 明日方舟轻量塔防)
+ *   - Game 2: Greedy Originium Slug / Si's Ink Dragon (贪吃源石虫 / 终末地·祀画的龙)
+ *   - Game 3: Arknights Material Synthesis 2048 (罗德岛/莱茵材料合成矩阵)
+ * Strict 0fps budget when closed, blurred, or hidden.
  * ========================================================================== */
 
 #agy-rhine-game {
@@ -9,13 +11,13 @@
   right: 18px;
   bottom: 54px;
   z-index: 2147482650;
-  width: 452px;
-  max-width: calc(100vw - 32px);
+  width: 492px;
+  max-width: calc(100vw - 28px);
   background: color-mix(in srgb, var(--card, #1c1b19) 96%, transparent);
   color: var(--foreground, #eceae4);
-  border: 1px solid color-mix(in srgb, var(--foreground, #888) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 24%, transparent);
   border-top: 2px solid var(--agy-rl-accent, #e46f24);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.46);
   font-family: var(--agy-rl-sans, "Bahnschrift", "PingFang SC", system-ui, sans-serif);
   font-size: 12px;
   user-select: none;
@@ -34,23 +36,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 9px 13px;
   border-bottom: 1px solid color-mix(in srgb, var(--foreground, #888) 14%, transparent);
   cursor: move;
 }
 .agyrg-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  font-size: 12px;
+  letter-spacing: 0.07em;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 .agyrg-title i {
   display: inline-block;
   width: 6px;
   height: 6px;
   background: var(--agy-rl-accent, #e46f24);
+}
+.agyrg-head-r {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 .agyrg-tabs {
   display: flex;
@@ -60,29 +69,32 @@
   background: transparent;
   color: inherit;
   border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
-  padding: 3px 9px;
-  font-size: 11px;
-  font-family: var(--agy-rl-mono, monospace);
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
   cursor: pointer;
-  opacity: 0.7;
+  white-space: nowrap;
 }
 .agyrg-tab[data-on="1"] {
-  opacity: 1;
   background: var(--agy-rl-accent, #e46f24);
   border-color: var(--agy-rl-accent, #e46f24);
   color: #141414;
-  font-weight: 700;
 }
+.agyrg-icon-btn,
 .agyrg-close {
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--foreground, #888) 20%, transparent);
   color: inherit;
-  width: 24px;
-  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 20%, transparent);
+  height: 22px;
+  min-width: 22px;
+  padding: 0 5px;
   cursor: pointer;
   font-family: var(--agy-rl-mono, monospace);
-  margin-left: 6px;
+  font-size: 10.5px;
+  line-height: 1;
 }
+.agyrg-icon-btn[data-muted="1"] { opacity: 0.5; }
+.agyrg-icon-btn:hover,
 .agyrg-close:hover {
   border-color: var(--agy-rl-accent, #e46f24);
   color: var(--agy-rl-accent, #e46f24);
@@ -92,47 +104,23 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 14px;
+  padding: 5px 13px;
   font-family: var(--agy-rl-mono, monospace);
   font-size: 10px;
   letter-spacing: 0.14em;
   background: color-mix(in srgb, var(--background, #151513) 72%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--foreground, #888) 12%, transparent);
 }
-.agyrg-banner[data-state="busy"] {
-  color: var(--agy-rl-accent, #e46f24);
-}
+.agyrg-banner[data-state="busy"] { color: var(--agy-rl-accent, #e46f24); }
 .agyrg-banner[data-state="done"] {
   background: color-mix(in srgb, #5f9420 22%, var(--card, #1c1b19));
   color: #8ce043;
   cursor: pointer;
 }
 
-.agyrg-body {
-  padding: 12px 14px 13px;
-}
+.agyrg-body { padding: 11px 13px 12px; }
 .agyrg-pane[hidden] { display: none !important; }
 
-/* ── Originium Defense (Arknights-inspired Mini Tower Defense) ───────────── */
-.agyrg-td-hud {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  font-family: var(--agy-rl-mono, monospace);
-  font-size: 11px;
-}
-.agyrg-td-stats {
-  display: flex;
-  gap: 12px;
-}
-.agyrg-td-stats b {
-  color: var(--agy-rl-accent, #e46f24);
-}
-.agyrg-td-ctrl {
-  display: flex;
-  gap: 5px;
-}
 .agyrg-mini-btn {
   background: transparent;
   color: inherit;
@@ -147,12 +135,31 @@
   border-color: var(--agy-rl-accent, #e46f24);
   color: var(--agy-rl-accent, #e46f24);
 }
+.agyrg-mini-btn--skill {
+  background: color-mix(in srgb, var(--agy-rl-accent, #e46f24) 24%, transparent);
+  border-color: var(--agy-rl-accent, #e46f24);
+  color: var(--agy-rl-accent, #e46f24);
+  font-weight: 700;
+}
+
+/* ── Game 1: Originium Defense 2.5D ──────────────────────────────────────── */
+.agyrg-td-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 11px;
+}
+.agyrg-td-stats { display: flex; gap: 11px; }
+.agyrg-td-stats b { color: var(--agy-rl-accent, #e46f24); }
+.agyrg-td-ctrl { display: flex; gap: 5px; }
 .agyrg-td-canvas {
   display: block;
-  width: 424px;
+  width: 460px;
   max-width: 100%;
-  height: 256px;
-  border: 1px solid color-mix(in srgb, var(--foreground, #888) 16%, transparent);
+  height: 270px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
   background: #141413;
   cursor: crosshair;
 }
@@ -160,58 +167,100 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
-  margin-top: 9px;
+  margin-top: 8px;
 }
 .agyrg-unit {
-  background: color-mix(in srgb, var(--background, #151513) 75%, transparent);
+  background: color-mix(in srgb, var(--background, #151513) 78%, transparent);
   border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
   color: inherit;
-  padding: 6px 5px;
+  padding: 5px 6px;
   text-align: left;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   transition: border-color 140ms ease, transform 120ms ease;
 }
 .agyrg-unit:hover { border-color: var(--agy-rl-accent, #e46f24); }
 .agyrg-unit[data-sel="1"] {
   border-color: var(--agy-rl-accent, #e46f24);
-  background: color-mix(in srgb, var(--agy-rl-accent, #e46f24) 16%, transparent);
+  background: color-mix(in srgb, var(--agy-rl-accent, #e46f24) 17%, transparent);
   transform: translateY(-1px);
 }
+.agyrg-unit-ava {
+  width: 28px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 24%, transparent);
+  background: #1b1b18;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 9px;
+  font-weight: 700;
+}
+.agyrg-unit-info { min-width: 0; flex: 1; }
 .agyrg-unit-top {
   display: flex;
   justify-content: space-between;
   font-family: var(--agy-rl-mono, monospace);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
 }
 .agyrg-unit-dp { color: var(--agy-rl-accent, #e46f24); }
-.agyrg-unit-name {
-  font-size: 11px;
-  font-weight: 600;
-  margin-top: 2px;
-}
-.agyrg-unit-sub {
-  font-size: 9.5px;
-  opacity: 0.62;
-}
+.agyrg-unit-name { font-size: 11px; font-weight: 600; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agyrg-unit-sub { font-size: 9px; opacity: 0.62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agyrg-td-selbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8px;
-  padding: 6px 8px;
-  background: color-mix(in srgb, var(--background, #151513) 70%, transparent);
+  margin-top: 7px;
+  padding: 5px 8px;
+  background: color-mix(in srgb, var(--background, #151513) 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--foreground, #888) 14%, transparent);
   font-size: 11px;
   min-height: 32px;
 }
 
-/* ── Originium 2048 ──────────────────────────────────────────────────────── */
+/* ── Game 2: Greedy Originium Slug / Si's Ink Dragon ────────────────────── */
+.agyrg-snake-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+.agyrg-snake-stats { display: flex; gap: 10px; }
+.agyrg-snake-stats b { color: var(--agy-rl-accent, #e46f24); }
+.agyrg-snake-ctrl { display: flex; gap: 4px; flex-wrap: wrap; }
+.agyrg-snake-canvas {
+  display: block;
+  width: 460px;
+  max-width: 100%;
+  height: 308px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
+  background: #141413;
+}
+.agyrg-snake-tip {
+  margin-top: 7px;
+  font-family: var(--agy-rl-mono, monospace);
+  font-size: 10px;
+  opacity: 0.68;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ── Game 3: Arknights Material Synthesis 2048 ──────────────────────────── */
 .agyrg-2048-hud {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   font-family: var(--agy-rl-mono, monospace);
   font-size: 11px;
 }
@@ -225,34 +274,75 @@
 }
 .agyrg-2048-cell {
   aspect-ratio: 1 / 1;
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 4px;
   font-family: var(--agy-rl-mono, monospace);
-  font-weight: 700;
-  font-size: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: #1e1e1c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 2px solid rgba(255, 255, 255, 0.14);
+  background: #1d1d1b;
   color: #f2f1ee;
-  transition: transform 90ms ease, background 120ms ease;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+  transition: transform 110ms ease, background 120ms ease;
 }
-.agyrg-2048-cell[data-v="0"] { color: transparent; background: #1a1a18; }
-.agyrg-2048-cell[data-v="2"] { background: #e9e6dd; color: #181715; }
-.agyrg-2048-cell[data-v="4"] { background: #dcd6c8; color: #181715; }
-.agyrg-2048-cell[data-v="8"] { background: #f0ad7c; color: #181715; }
-.agyrg-2048-cell[data-v="16"] { background: #e46f24; color: #fff; }
-.agyrg-2048-cell[data-v="32"] { background: #c95214; color: #fff; }
-.agyrg-2048-cell[data-v="64"] { background: #a83b0c; color: #fff; }
-.agyrg-2048-cell[data-v="128"] { background: #ffe100; color: #141414; }
-.agyrg-2048-cell[data-v="256"] { background: #f5c400; color: #141414; }
-.agyrg-2048-cell[data-v="512"] { background: #5f9420; color: #fff; }
-.agyrg-2048-cell[data-v="1024"] { background: #2f6bd8; color: #fff; font-size: 16px; }
-.agyrg-2048-cell[data-v="2048"] { background: #ffffff; color: #141414; font-size: 16px; box-shadow: 0 0 12px var(--agy-rl-accent, #e46f24); }
+.agyrg-2048-cell.is-pop {
+  animation: agy-rl-cell-pop 160ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+@keyframes agy-rl-cell-pop {
+  0% { transform: scale(0.84); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.agyrg-2048-icon {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+.agyrg-2048-num {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.72;
+}
+.agyrg-2048-fallback {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.agyrg-2048-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  margin-top: 2px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  opacity: 0.92;
+}
+.agyrg-2048-cell[data-v="0"] { background: #191917; border-top-color: rgba(255, 255, 255, 0.04); }
+.agyrg-2048-cell[data-v="0"] * { display: none; }
+.agyrg-2048-cell[data-v="2"] { background: #262522; border-top-color: #8f8c83; }
+.agyrg-2048-cell[data-v="4"] { background: #2b2924; border-top-color: #c2bcaf; }
+.agyrg-2048-cell[data-v="8"] { background: #222b21; border-top-color: #82b841; }
+.agyrg-2048-cell[data-v="16"] { background: #1d2932; border-top-color: #4aa3df; }
+.agyrg-2048-cell[data-v="32"] { background: #252236; border-top-color: #9e78f0; }
+.agyrg-2048-cell[data-v="64"] { background: #33251b; border-top-color: #e46f24; }
+.agyrg-2048-cell[data-v="128"] { background: #352b16; border-top-color: #ffe100; }
+.agyrg-2048-cell[data-v="256"] { background: #3b2416; border-top-color: #ff8c2e; }
+.agyrg-2048-cell[data-v="512"] { background: #381d22; border-top-color: #ff4757; }
+.agyrg-2048-cell[data-v="1024"] { background: #222b3d; border-top-color: #54a0ff; box-shadow: inset 0 0 12px rgba(84, 160, 255, 0.25); }
+.agyrg-2048-cell[data-v="2048"] { background: #2f2518; border-top-color: #ffe100; box-shadow: 0 0 14px color-mix(in srgb, var(--agy-rl-accent, #e46f24) 65%, transparent); }
+
 .agyrg-2048-tip {
   margin-top: 8px;
   font-family: var(--agy-rl-mono, monospace);
   font-size: 10px;
-  opacity: 0.62;
+  opacity: 0.65;
   display: flex;
   justify-content: space-between;
 }
