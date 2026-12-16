@@ -67,7 +67,7 @@
     // Rhine terminal splash style
     rhineTitle: 'ANTIGRAVITY',
     rhineSubtitle: 'RHINE LAB STYLE · AGENTIC INTELLIGENCE DIVISION',
-    rhineCode: 'RL-AGY/1.1',
+    rhineCode: 'RL-AGY/1.2',
     rhineExit: 'random',          // 'random' | 'doors' | 'decode' | 'glitch' | 'iris'
     rhineDuration: 4500,
 
@@ -78,6 +78,11 @@
     accentColor: '#e46f24',
     base: 'warm',                 // 'warm' | 'obsidian' | 'endfield' | 'neutral' | 'official'
     uiDetails: true,              // top accent hairline, subtle dot-grid backdrop, chamfered feel
+    uiGlass: true,                // 透明液态玻璃界面（侧栏/卡片/输入框磨砂透出背景）
+    clickFx: true,                // 点击战术准星波纹动效
+    cursorTrail: 'ribbon',        // 'ribbon' (流光丝带) | 'stardust' (源石星尘) | 'off'
+    effortSlider: true,           // 底部莱茵思考强度滑块 (Alt+Shift+E)
+    effortLevel: 2,               // 0 (即答) | 1 (低) | 2 (高·默认) | 3 (最高)
     chatBackground: 'lone-trail', // 'lone-trail' | 'diagonal' | 'grid' | 'prism' | 'endfield' | 'horizon' | 'plain' | 'custom' | 'random' | 'off'
     bgScene: 'rhine-indoor',      // legacy preserved
     bgOpacity: 0.85,              // 背景氛围强度 (0.15 - 1.00)
@@ -178,6 +183,11 @@
       : DEFAULTS.accentColor;
     out.base = pickEnum(src.base, ['warm', 'obsidian', 'endfield', 'neutral', 'official'], DEFAULTS.base);
     out.uiDetails = src.uiDetails !== undefined ? Boolean(src.uiDetails) : DEFAULTS.uiDetails;
+    out.uiGlass = src.uiGlass !== undefined ? Boolean(src.uiGlass) : DEFAULTS.uiGlass;
+    out.clickFx = src.clickFx !== undefined ? Boolean(src.clickFx) : DEFAULTS.clickFx;
+    out.cursorTrail = pickEnum(src.cursorTrail, ['ribbon', 'stardust', 'off'], DEFAULTS.cursorTrail);
+    out.effortSlider = src.effortSlider !== undefined ? Boolean(src.effortSlider) : DEFAULTS.effortSlider;
+    out.effortLevel = Math.round(clampNum(src.effortLevel, 0, 3, DEFAULTS.effortLevel));
     const rawBg = src.chatBackground === 'scene' ? 'lone-trail' : src.chatBackground;
     out.chatBackground = pickEnum(rawBg, ['lone-trail', 'diagonal', 'grid', 'prism', 'endfield', 'horizon', 'plain', 'custom', 'random', 'off'], DEFAULTS.chatBackground);
     out.bgScene = pickEnum(src.bgScene, ['rhine-indoor', 'rhine-corridor', 'rhine-meeting', 'rhine-ecolab', 'lone-trail-sky', 'stargate', 'custom', 'random'], DEFAULTS.bgScene);

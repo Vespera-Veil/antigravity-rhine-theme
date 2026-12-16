@@ -214,6 +214,30 @@ html[data-agy-rhine="1"][data-agy-base="neutral"][data-agy-mode="dark"] {
   --placeholder: #5a5a5a !important;
 }
 
+/* ── Liquid Glass Translucent Surfaces (toggleable, off in compatMode) ──── */
+html[data-agy-rhine="1"][data-agy-glass="1"][data-agy-mode="dark"] {
+  --card: color-mix(in srgb, var(--background, #171715) 72%, transparent) !important;
+  --sidebar: color-mix(in srgb, var(--background, #141412) 76%, transparent) !important;
+  --sidebar-secondary: color-mix(in srgb, var(--foreground, #eceae4) 9%, transparent) !important;
+  --secondary: color-mix(in srgb, var(--foreground, #eceae4) 10%, transparent) !important;
+  --muted: color-mix(in srgb, var(--background, #181715) 68%, transparent) !important;
+}
+html[data-agy-rhine="1"][data-agy-glass="1"][data-agy-mode="light"] {
+  --card: color-mix(in srgb, #ffffff 74%, transparent) !important;
+  --sidebar: color-mix(in srgb, var(--background, #f5f4ef) 78%, transparent) !important;
+  --sidebar-secondary: color-mix(in srgb, var(--foreground, #181715) 7%, transparent) !important;
+  --secondary: color-mix(in srgb, var(--foreground, #181715) 7%, transparent) !important;
+  --muted: color-mix(in srgb, var(--background, #f5f4ef) 70%, transparent) !important;
+}
+html[data-agy-rhine="1"][data-agy-glass="1"] :is(.mock-side, .mock-card, .mock-composer, aside, [role="dialog"], [role="menu"], [data-radix-popper-content-wrapper] > *) {
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 16%, transparent), 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+html[data-agy-rhine="1"][data-agy-glass="1"][data-agy-mode="light"] :is(.mock-side, .mock-card, .mock-composer, aside, [role="dialog"], [role="menu"], [data-radix-popper-content-wrapper] > *) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 6px 20px rgba(0, 0, 0, 0.05);
+}
+
 /* ── Subtle Rhine Lab Aesthetic Details & v2.41.1 Polish ─────────────────── */
 html[data-agy-rhine="1"] ::selection {
   background: color-mix(in srgb, var(--agy-rl-accent) 28%, transparent);
@@ -241,6 +265,17 @@ html[data-agy-rhine="1"][data-agy-details="1"] body::before {
     transparent 72%
   );
   opacity: 0.9;
+}
+html[data-agy-rhine="1"][data-agy-details="1"][data-agy-effort="max"] body::before {
+  height: 2.5px;
+  background: linear-gradient(
+    90deg,
+    var(--agy-rl-accent) 0%,
+    #ffe100 32%,
+    color-mix(in srgb, var(--agy-rl-accent) 60%, transparent) 66%,
+    transparent 94%
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--agy-rl-accent) 60%, transparent);
 }
 
 /* Live Agent Task Execution Beam (active only when busy; 0fps when window idle/hidden) */
@@ -721,6 +756,34 @@ html[data-agy-mode="light"] #agy-rhine-canvas .rc-rhine-logo {
   contain: strict;
 }
 
+#agy-rhine-canvas .rc-lt-glow,
+#agy-rhine-canvas .rc-prism-aurora {
+  animation: agy-rl-ambient 9s ease-in-out infinite alternate;
+}
+html[data-agy-idle="1"] #agy-rhine-canvas .rc-lt-glow,
+html[data-agy-idle="1"] #agy-rhine-canvas .rc-prism-aurora {
+  animation-play-state: paused;
+}
+@keyframes agy-rl-ambient {
+  0% { opacity: 0.78; transform: scale(1); }
+  100% { opacity: 1; transform: scale(1.03); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #agy-rhine-canvas .rc-lt-glow,
+  #agy-rhine-canvas .rc-prism-aurora { animation: none; }
+}
+
+/* Unified Click Reticle & Cursor Trail FX Canvas (strict 0fps when idle) */
+#agy-rhine-fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2147482400;
+  pointer-events: none;
+  contain: strict;
+}
+
 @media (max-width: 960px) {
   #agy-rhine-canvas .rc-b02,
   #agy-rhine-canvas .rc-cols,
@@ -732,41 +795,88 @@ html[data-agy-mode="light"] #agy-rhine-canvas .rc-rhine-logo {
   #agy-rhine-canvas .rc-lt-tag { display: none; }
 }
 
-/* ── Corner Badges (Hex Console + Mini-Game Pill) ────────────────────────── */
-#agy-rhine-badge,
-#agy-rhine-game-btn {
+/* ── Unified Corner Bar (Effort Pill + Mini-Game Pill + Hex Console) ────── */
+#agy-rhine-corner-bar {
   position: fixed;
+  right: 14px;
   bottom: 14px;
   z-index: 2147482500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#agy-rhine-effort-btn,
+#agy-rhine-badge,
+#agy-rhine-game-btn {
+  position: relative;
   height: 30px;
   border: 1px solid color-mix(in srgb, var(--foreground, #888) 18%, transparent);
-  background: color-mix(in srgb, var(--card, #1d1c1a) 94%, transparent);
+  background: color-mix(in srgb, var(--card, #1d1c1a) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--foreground, #eceae4);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0.4;
+  opacity: 0.52;
   transition: opacity 180ms ease, border-color 180ms ease, transform 180ms ease;
   clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
 }
 #agy-rhine-badge {
-  right: 14px;
   width: 30px;
   padding: 0;
 }
-#agy-rhine-game-btn {
-  right: 50px;
+#agy-rhine-game-btn,
+#agy-rhine-effort-btn {
   padding: 0 9px;
   gap: 6px;
   font: 600 10px/1 var(--agy-rl-mono);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
 }
 #agy-rhine-game-btn i {
   display: inline-block;
   width: 5px;
   height: 5px;
   background: var(--agy-rl-accent, #e46f24);
+}
+.agyre-pips {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.agyre-pips i {
+  display: block;
+  width: 2.5px;
+  background: color-mix(in srgb, var(--foreground, #ccc) 24%, transparent);
+  transition: background 160ms ease, height 160ms ease;
+}
+.agyre-pips i:nth-child(1) { height: 5px; }
+.agyre-pips i:nth-child(2) { height: 7px; }
+.agyre-pips i:nth-child(3) { height: 9.5px; }
+.agyre-pips i:nth-child(4) { height: 12px; }
+.agyre-pips i[data-on="1"] {
+  background: var(--agy-rl-accent, #e46f24);
+}
+#agy-rhine-effort-btn[data-max="1"] {
+  opacity: 0.88;
+  border-color: color-mix(in srgb, var(--agy-rl-accent, #e46f24) 62%, transparent);
+}
+#agy-rhine-effort-btn[data-max="1"] .agyre-label {
+  background: linear-gradient(105deg, currentColor 20%, #ffe100 50%, currentColor 80%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: agy-rl-shimmer 2.2s linear infinite;
+}
+html[data-agy-idle="1"] #agy-rhine-effort-btn[data-max="1"] .agyre-label {
+  animation-play-state: paused;
+}
+@keyframes agy-rl-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 html[data-agy-busy="1"] #agy-rhine-game-btn {
   opacity: 0.88;
@@ -778,6 +888,8 @@ html[data-agy-busy="1"] #agy-rhine-game-btn i {
 html[data-agy-idle="1"] #agy-rhine-game-btn i {
   animation-play-state: paused;
 }
+#agy-rhine-effort-btn:hover,
+#agy-rhine-effort-btn[aria-expanded="true"],
 #agy-rhine-badge:hover,
 #agy-rhine-badge[aria-expanded="true"],
 #agy-rhine-game-btn:hover,
@@ -787,8 +899,190 @@ html[data-agy-idle="1"] #agy-rhine-game-btn i {
   transform: translateY(-1px);
 }
 #agy-rhine-badge svg { width: 17px; height: 17px; display: block; }
+#agy-rhine-effort-btn[hidden],
 #agy-rhine-badge[hidden],
 #agy-rhine-game-btn[hidden] { display: none !important; }
+
+/* ── Rhine Reasoning Effort Popover (Alt+Shift+E) ────────────────────────── */
+#agy-rhine-effort-pop {
+  position: fixed;
+  right: 14px;
+  bottom: 52px;
+  z-index: 2147482580;
+  width: 294px;
+  max-width: calc(100vw - 28px);
+  padding: 12px 14px 11px;
+  background: color-mix(in srgb, var(--card, #1f1e1b) 92%, transparent);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  color: var(--foreground, #eceae4);
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 22%, transparent);
+  border-top: 2px solid var(--agy-rl-accent, #e46f24);
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.36);
+  font-family: var(--agy-rl-sans);
+  user-select: none;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  animation: agy-rl-game-in 180ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+#agy-rhine-effort-pop[hidden] { display: none !important; }
+.agyre-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.agyre-title {
+  font-family: var(--agy-rl-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agyre-val-badge {
+  font-family: var(--agy-rl-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--agy-rl-accent, #e46f24);
+}
+.agyre-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.agyre-instant {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-family: var(--agy-rl-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, var(--foreground, #888) 22%, transparent);
+  cursor: pointer;
+}
+.agyre-instant[aria-pressed="true"] {
+  background: var(--agy-rl-accent, #e46f24);
+  border-color: var(--agy-rl-accent, #e46f24);
+  color: #141414;
+}
+.agyre-desc {
+  flex: 1;
+  font-size: 10.5px;
+  opacity: 0.72;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agyre-ends {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--agy-rl-mono);
+  font-size: 9.5px;
+  opacity: 0.56;
+  margin-bottom: 4px;
+}
+.agyre-track {
+  position: relative;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  outline: none;
+}
+.agyre-rail {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  background: color-mix(in srgb, var(--foreground, #888) 16%, transparent);
+  border-radius: 2px;
+  overflow: visible;
+}
+.agyre-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--agyre-p, 0.667) * 100%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--agy-rl-accent, #e46f24) 72%, transparent), var(--agy-rl-accent, #e46f24));
+  border-radius: 2px;
+  overflow: hidden;
+  transition: width 120ms ease;
+}
+.agyre-matrix {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.agyre-stop {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--k, 0) * 100%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card, #1d1c1a) 92%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--foreground, #888) 38%, transparent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.agyre-stop[data-on="1"] {
+  border-color: var(--agy-rl-accent, #e46f24);
+  background: var(--agy-rl-accent, #e46f24);
+}
+.agyre-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--agyre-p, 0.667) * 100%);
+  width: 14px;
+  height: 14px;
+  background: #fafafa;
+  border: 2px solid var(--agy-rl-accent, #e46f24);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%) rotate(45deg);
+  transition: left 120ms ease;
+  pointer-events: none;
+}
+.agyre-scale {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--agy-rl-mono);
+  font-size: 9.5px;
+  opacity: 0.64;
+  margin: 4px 0 10px;
+}
+.agyre-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--foreground, #888) 12%, transparent);
+}
+.agyre-inject-btn {
+  background: var(--agy-rl-accent, #e46f24);
+  border: 1px solid var(--agy-rl-accent, #e46f24);
+  color: #141414;
+  font-family: var(--agy-rl-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+.agyre-inject-btn:hover { filter: brightness(1.08); }
+.agyre-hint {
+  font-family: var(--agy-rl-mono);
+  font-size: 9.5px;
+  opacity: 0.56;
+}
 
 /* ── Right-Side Rhine Dock Workbench (Alt+Shift+R) ───────────────────────── */
 #agy-rhine-dock {

@@ -56,10 +56,15 @@ check('config.json is valid and normalizes cleanly', () => {
   assert.equal(norm.identity, 'RHINE LAB');
   assert.equal(norm.identityId, '0001');
   assert.equal(norm.accessLevel, '3');
-  assert.equal(norm.rhineCode, 'RL-AGY/1.1');
+  assert.equal(norm.rhineCode, 'RL-AGY/1.2');
   assert.equal(norm.splashStyle, 'access');
   assert.equal(norm.accent, 'rhine');
   assert.equal(norm.compatMode, false);
+  assert.equal(norm.uiGlass, true);
+  assert.equal(norm.clickFx, true);
+  assert.equal(norm.cursorTrail, 'ribbon');
+  assert.equal(norm.effortSlider, true);
+  assert.equal(norm.effortLevel, 2);
   assert.equal(norm.taskFeedback, true);
   assert.equal(norm.taskSound, true);
   assert.equal(norm.miniGameEnabled, true);
@@ -70,10 +75,12 @@ check('config.json is valid and normalizes cleanly', () => {
   assert.equal(norm.snakeSkin, 'slug');
   assert.equal(norm.gameSound, true);
 
-  const sceneNorm = normalizeConfig({ chatBackground: 'scene', snakeSkin: 'si_dragon', bgOpacity: 0.99 });
+  const sceneNorm = normalizeConfig({ chatBackground: 'scene', snakeSkin: 'si_dragon', bgOpacity: 0.99, cursorTrail: 'stardust', effortLevel: 99 });
   assert.equal(sceneNorm.chatBackground, 'lone-trail');
   assert.equal(sceneNorm.snakeSkin, 'si_dragon');
   assert.equal(sceneNorm.bgOpacity, 0.99);
+  assert.equal(sceneNorm.cursorTrail, 'stardust');
+  assert.equal(sceneNorm.effortLevel, 3);
   const prismNorm = normalizeConfig({ chatBackground: 'prism', bgOpacity: 1.5 });
   assert.equal(prismNorm.chatBackground, 'prism');
   assert.equal(prismNorm.bgOpacity, 1);
@@ -109,6 +116,10 @@ check('all audio and image assets exist and are non-empty', () => {
 check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   const theme = fs.readFileSync(path.join(ROOT, 'src', 'theme.css'), 'utf8');
   assert.ok(theme.includes('html[data-agy-rhine="1"]'));
+  assert.ok(theme.includes('data-agy-glass="1"'));
+  assert.ok(theme.includes('#agy-rhine-fx'));
+  assert.ok(theme.includes('#agy-rhine-corner-bar'));
+  assert.ok(theme.includes('#agy-rhine-effort-pop'));
   assert.ok(theme.includes('#agy-rhine-dock'));
   assert.ok(theme.includes('#agy-rhine-toast'));
   assert.ok(theme.includes('#agy-rhine-game-btn'));
@@ -138,6 +149,9 @@ check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   assert.ok(renderer.includes('compatMode'));
   assert.ok(renderer.includes('endfield'));
   assert.ok(renderer.includes('syncParticles'));
+  assert.ok(renderer.includes('initPointerFx'));
+  assert.ok(renderer.includes('setEffortLevel'));
+  assert.ok(renderer.includes('injectEffortDirective'));
   const srv = fs.readFileSync(path.join(ROOT, 'scripts', 'preview-server.mjs'), 'utf8');
   assert.ok(srv.includes('/api/packs'));
 });

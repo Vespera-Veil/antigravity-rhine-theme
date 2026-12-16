@@ -64,7 +64,15 @@
     taskTimer: null,
     taskDoneClearTimer: null,
     activeDockTab: 'theme',
+    lastNonZeroEffort: 2,
   };
+
+  var EFFORT_META = [
+    { key: 'off',  label: '即答', hint: '跳过冗长推演，快速直答', directive: '[思考强度: 即答 — 请跳过冗长步骤直接简明作答]' },
+    { key: 'low',  label: '低',   hint: '轻度推演，高效响应',     directive: '[思考强度: 低 — 请简洁推演核心步骤后作答]' },
+    { key: 'high', label: '高',   hint: '深度分步推演（默认）',   directive: '[思考强度: 高 — 请严谨分步分析并验证关键逻辑]' },
+    { key: 'max',  label: '最高', hint: '全力推演与交叉核验',     directive: '[思考强度: 最高 — 请全面多角度深度推演并严格交叉验证所有边界条件]' },
+  ];
 
   function hasAssetKind(kind) {
     var A = state.assets || {};
@@ -239,7 +247,8 @@
         var sec = Math.max(0, Math.floor((Date.now() - state.taskStartedAt) / 1000));
         tx.textContent = 'AGENT EXECUTING // ' + fmtElapsed(sec);
       } else {
-        tx.textContent = (state.config.rhineCode || 'RL-AGY/1.0') + ' · TERMINAL READY';
+        var effSuffix = Number(state.config.effortLevel) === 3 ? ' · EFFORT MAX' : '';
+        tx.textContent = (state.config.rhineCode || 'RL-AGY/1.2') + ' · TERMINAL READY' + effSuffix;
       }
     }
   }
@@ -248,9 +257,13 @@
     var cfg = state.config;
     var dark = detectDarkMode();
     var themeOn = Boolean(cfg.uiTheme && !cfg.compatMode);
+    var effIdx = Math.min(3, Math.max(0, Math.round(Number(cfg.effortLevel != null ? cfg.effortLevel : 2))));
+    var effMeta = EFFORT_META[effIdx] || EFFORT_META[2];
 
     html.setAttribute('data-agy-mode', dark ? 'dark' : 'light');
     html.setAttribute('data-agy-accent', cfg.accent || 'rhine');
+    html.setAttribute('data-agy-effort', effMeta.key);
+    html.setAttribute('data-agy-glass', (themeOn && cfg.uiGlass) ? '1' : '0');
     if (cfg.accent === 'custom') {
       html.style.setProperty('--agy-rl-custom-accent', cfg.accentColor || '#e46f24');
     } else {
@@ -280,6 +293,11 @@
 
     syncWatermarkText();
 
+    if (effortBtnEl) {
+      effortBtnEl.hidden = !(cfg.showBadge && cfg.effortSlider);
+      syncEffortBtn();
+    }
+    syncEffortPop();
     var badge = doc.getElementById('agy-rhine-badge');
     if (badge) badge.hidden = !cfg.showBadge;
     var gameBtn = doc.getElementById('agy-rhine-game-btn');
@@ -632,9 +650,237 @@
     partState.rafId = requestAnimationFrame(tick);
   }
 
+  /* ── Unified Pointer Click Reticle & Cursor Trail FX (0fps when idle) ───── */
+  var fxState = {
+    canvas: null,
+    ctx: null,
+    rafId: 0,
+    lastTs: 0,
+    bursts: [],
+    trail: [],
+    dust: [],
+    lastMoveX: -999,
+    lastMoveY: -999,
+    bound: false,
+  };
+
+  function clearPointerFx() {
+    fxState.bursts.length = 0;
+    fxState.trail.length = 0;
+    fxState.dust.length = 0;
+    if (fxState.rafId) {
+      cancelAnimationFrame(fxState.rafId);
+      fxState.rafId = 0;
+    }
+    fxState.lastTs = 0;
+    if (fxState.ctx && fxState.canvas) {
+      fxState.ctx.clearRect(0, 0, fxState.canvas.width, fxState.canvas.height);
+    }
+  }
+
+  function ensureFxCanvas() {
+    if (fxState.canvas && doc.getElementById('agy-rhine-fx')) return true;
+    if (!doc.body) return false;
+    var c = doc.createElement('canvas');
+    c.id = 'agy-rhine-fx';
+    c.setAttribute('aria-hidden', 'true');
+    doc.body.appendChild(c);
+    fxState.canvas = c;
+    fxState.ctx = c.getContext('2d');
+    return true;
+  }
+
+  function wakePointerFx() {
+    if (fxState.rafId || doc.hidden) return;
+    if (!fxState.bursts.length && !fxState.trail.length && !fxState.dust.length) return;
+    if (!ensureFxCanvas()) return;
+    fxState.lastTs = 0;
+    fxState.rafId = requestAnimationFrame(stepPointerFx);
+  }
+
+  function stepPointerFx(ts) {
+    if (doc.hidden || (!fxState.bursts.length && !fxState.trail.length && !fxState.dust.length)) {
+      fxState.rafId = 0;
+      if (fxState.ctx && fxState.canvas) fxState.ctx.clearRect(0, 0, fxState.canvas.width, fxState.canvas.height);
+      return;
+    }
+    var dt = fxState.lastTs ? Math.min(0.05, (ts - fxState.lastTs) / 1000) : 0.016;
+    fxState.lastTs = ts;
+
+    var w = window.innerWidth || 1280;
+    var h = window.innerHeight || 800;
+    if (fxState.canvas.width !== w || fxState.canvas.height !== h) {
+      fxState.canvas.width = w;
+      fxState.canvas.height = h;
+    }
+
+    var ctx = fxState.ctx;
+    ctx.clearRect(0, 0, w, h);
+
+    var acc = resolveAccentColors(state.config);
+    var hex = detectDarkMode() ? acc.dark : acc.light;
+
+    // 1. Cursor Ribbon / Trail
+    for (var ti = fxState.trail.length - 1; ti >= 0; ti--) {
+      fxState.trail[ti].life -= dt;
+      if (fxState.trail[ti].life <= 0) fxState.trail.splice(ti, 1);
+    }
+    if (fxState.trail.length >= 2) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (var i = 1; i < fxState.trail.length; i++) {
+        var p0 = fxState.trail[i - 1];
+        var p1 = fxState.trail[i];
+        var alpha = Math.max(0, p1.life / p1.max);
+        ctx.strokeStyle = hex;
+        ctx.globalAlpha = alpha * (state.config.cursorTrail === 'stardust' ? 0.35 : 0.68);
+        ctx.lineWidth = Math.max(0.8, 3.2 * alpha);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2. Stardust trail diamonds
+    for (var di = fxState.dust.length - 1; di >= 0; di--) {
+      var d = fxState.dust[di];
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.rot += dt * 2.2;
+      d.life -= dt;
+      if (d.life <= 0) {
+        fxState.dust.splice(di, 1);
+        continue;
+      }
+      var da = d.life / d.max;
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      ctx.globalAlpha = da * 0.85;
+      ctx.fillStyle = di % 2 === 0 ? hex : '#ffffff';
+      ctx.fillRect(-d.size * 0.5, -d.size * 0.5, d.size, d.size);
+      ctx.restore();
+    }
+
+    // 3. Rhine Hexagonal Reticle Click Bursts
+    for (var bi = fxState.bursts.length - 1; bi >= 0; bi--) {
+      var b = fxState.bursts[bi];
+      b.life -= dt;
+      if (b.life <= 0) {
+        fxState.bursts.splice(bi, 1);
+        continue;
+      }
+      var p = 1 - b.life / b.max;
+      var ease = 1 - Math.pow(1 - p, 3);
+      var rad = 6 + ease * 26;
+      var ba = 1 - p;
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot + ease * 0.35);
+      ctx.globalAlpha = ba * 0.9;
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (var k = 0; k < 6; k++) {
+        var ang = (Math.PI / 3) * k;
+        var hx = Math.cos(ang) * rad;
+        var hy = Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // 4 orthogonal tactical crosshair ticks
+      for (var t = 0; t < 4; t++) {
+        var ta = (Math.PI / 2) * t;
+        var rIn = rad + 3;
+        var rOut = rad + 7.5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ta) * rIn, Math.sin(ta) * rIn);
+        ctx.lineTo(Math.cos(ta) * rOut, Math.sin(ta) * rOut);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (var si = 0; si < b.sparks.length; si++) {
+        var sp = b.sparks[si];
+        var sx = b.x + sp.vx * ease * 0.36;
+        var sy = b.y + sp.vy * ease * 0.36;
+        ctx.save();
+        ctx.globalAlpha = ba;
+        ctx.fillStyle = si % 2 === 0 ? hex : '#ffffff';
+        ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+        ctx.restore();
+      }
+    }
+
+    if (fxState.bursts.length || fxState.trail.length || fxState.dust.length) {
+      fxState.rafId = requestAnimationFrame(stepPointerFx);
+    } else {
+      fxState.rafId = 0;
+    }
+  }
+
+  function initPointerFx() {
+    if (fxState.bound) return;
+    fxState.bound = true;
+
+    window.addEventListener('pointerdown', function (ev) {
+      if (state.splashActive || doc.hidden) return;
+      if (!state.config.clickFx) return;
+      try { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (_) {}
+      var sparks = [];
+      for (var i = 0; i < 6; i++) {
+        var a = (Math.PI / 3) * i + (Math.random() - 0.5) * 0.45;
+        var spd = 48 + Math.random() * 48;
+        sparks.push({ vx: Math.cos(a) * spd, vy: Math.sin(a) * spd });
+      }
+      fxState.bursts.push({
+        x: ev.clientX,
+        y: ev.clientY,
+        life: 0.42,
+        max: 0.42,
+        rot: Math.random() * 0.5,
+        sparks: sparks,
+      });
+      wakePointerFx();
+    }, { passive: true });
+
+    window.addEventListener('pointermove', function (ev) {
+      if (state.splashActive || doc.hidden) return;
+      var mode = state.config.cursorTrail;
+      if (!mode || mode === 'off') return;
+      try { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (_) {}
+      var dist = Math.hypot(ev.clientX - fxState.lastMoveX, ev.clientY - fxState.lastMoveY);
+      if (dist < 4) return;
+      fxState.lastMoveX = ev.clientX;
+      fxState.lastMoveY = ev.clientY;
+      fxState.trail.push({ x: ev.clientX, y: ev.clientY, life: 0.24, max: 0.24 });
+      if (fxState.trail.length > 28) fxState.trail.shift();
+      if (mode === 'stardust' && fxState.dust.length < 36) {
+        fxState.dust.push({
+          x: ev.clientX + (Math.random() - 0.5) * 6,
+          y: ev.clientY + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 26,
+          vy: 14 + Math.random() * 24,
+          size: 2.2 + Math.random() * 2.4,
+          rot: Math.random() * Math.PI,
+          life: 0.48,
+          max: 0.48,
+        });
+      }
+      wakePointerFx();
+    }, { passive: true });
+  }
+
   /* ── Live AI Task Execution Telemetry, Chime & Toast ────────────────────── */
   var toastTimer = null;
-  function showTaskToast(elapsedSec) {
+  function showToast(tag, msg, sub) {
     if (!doc.body) return;
     var old = doc.getElementById('agy-rhine-toast');
     if (old) old.remove();
@@ -643,9 +889,9 @@
     var toast = doc.createElement('div');
     toast.id = 'agy-rhine-toast';
     toast.innerHTML =
-      '<div class="agyrt-tag">TASK TELEMETRY // DONE</div>' +
-      '<div class="agyrt-msg">AI 任务已完成' + (elapsedSec >= 1 ? '（用时 ' + fmtElapsed(elapsedSec) + '）' : '') + '</div>' +
-      '<div class="agyrt-sub">点击收起提示 · RHINE LAB TERMINAL</div>';
+      '<div class="agyrt-tag">' + tag + '</div>' +
+      '<div class="agyrt-msg">' + msg + '</div>' +
+      '<div class="agyrt-sub">' + sub + '</div>';
 
     var dismiss = function () {
       if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
@@ -655,6 +901,14 @@
     toast.addEventListener('click', dismiss);
     doc.body.appendChild(toast);
     toastTimer = setTimeout(dismiss, 4200);
+  }
+
+  function showTaskToast(elapsedSec) {
+    showToast(
+      'TASK TELEMETRY // DONE',
+      'AI 任务已完成' + (elapsedSec >= 1 ? '（用时 ' + fmtElapsed(elapsedSec) + '）' : ''),
+      '点击收起提示 · RHINE LAB TERMINAL'
+    );
   }
 
   function playTaskChime() {
@@ -981,8 +1235,10 @@
     doc.addEventListener('visibilitychange', function () {
       updateIdleAttr();
       syncParticles();
+      syncEffortMatrix();
       if (doc.visibilityState === 'hidden') {
         hiddenAt = Date.now();
+        clearPointerFx();
       } else if (doc.visibilityState === 'visible') {
         if (state.taskBusy) {
           syncWatermarkText();
@@ -1002,10 +1258,13 @@
       blurredAt = Date.now();
       updateIdleAttr();
       syncParticles();
+      clearPointerFx();
+      syncEffortMatrix();
     });
     window.addEventListener('focus', function () {
       updateIdleAttr();
       syncParticles();
+      syncEffortMatrix();
       if (!blurredAt) return;
       var awayMs = Date.now() - blurredAt;
       blurredAt = 0;
@@ -1016,15 +1275,228 @@
     });
   })();
 
-  /* ── Chrome: Watermark, Corner Badges, Mini-Game Bridge & 4-Tab Rhine Dock ── */
+  /* ── Chrome: Watermark, Unified Corner Bar, Effort Slider & Rhine Dock ──── */
   var dockEl = null;
+  var cornerBarEl = null;
   var badgeEl = null;
   var gameBtnEl = null;
+  var effortBtnEl = null;
+  var effortPopEl = null;
+  var effortMatrixRaf = 0;
 
   function syncGameBtn(isOpen) {
     if (gameBtnEl) {
       gameBtnEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     }
+  }
+
+  function currentEffortIdx() {
+    var raw = state.config.effortLevel != null ? Number(state.config.effortLevel) : 2;
+    return Math.min(3, Math.max(0, Math.round(raw)));
+  }
+
+  function setEffortLevel(lvl) {
+    var next = Math.min(3, Math.max(0, Math.round(Number(lvl) || 0)));
+    if (next > 0) state.lastNonZeroEffort = next;
+    updateConfig({ effortLevel: next }, true);
+  }
+
+  function syncEffortBtn() {
+    if (!effortBtnEl) return;
+    var lvl = currentEffortIdx();
+    var meta = EFFORT_META[lvl] || EFFORT_META[2];
+    effortBtnEl.setAttribute('data-max', lvl === 3 ? '1' : '0');
+    effortBtnEl.querySelectorAll('.agyre-pips i').forEach(function (pip, idx) {
+      pip.setAttribute('data-on', idx <= lvl ? '1' : '0');
+    });
+    var lb = effortBtnEl.querySelector('.agyre-label');
+    if (lb) lb.textContent = meta.label;
+  }
+
+  function stopEffortMatrix() {
+    if (effortMatrixRaf) {
+      cancelAnimationFrame(effortMatrixRaf);
+      effortMatrixRaf = 0;
+    }
+  }
+
+  function syncEffortMatrix() {
+    if (!effortPopEl || effortPopEl.hidden || doc.hidden || currentEffortIdx() !== 3) {
+      stopEffortMatrix();
+      return;
+    }
+    var canvas = effortPopEl.querySelector('.agyre-matrix');
+    if (!canvas) { stopEffortMatrix(); return; }
+    if (effortMatrixRaf) return;
+
+    var startAt = 0;
+    var tick = function (ts) {
+      if (!effortPopEl || effortPopEl.hidden || doc.hidden || currentEffortIdx() !== 3) {
+        effortMatrixRaf = 0;
+        return;
+      }
+      if (!startAt) startAt = ts;
+      var w = canvas.clientWidth || 260;
+      var h = canvas.clientHeight || 7;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      var mctx = canvas.getContext('2d');
+      mctx.clearRect(0, 0, w, h);
+      var phase = (ts - startAt) * 0.004;
+      for (var x = 3; x < w; x += 6) {
+        for (var y = 1.5; y < h; y += 3) {
+          var v = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(x * 0.16 - phase + y * 0.9));
+          mctx.fillStyle = 'rgba(255, 248, 220, ' + (v * 0.55).toFixed(2) + ')';
+          mctx.fillRect(x, y, 1.5, 1.5);
+        }
+      }
+      effortMatrixRaf = requestAnimationFrame(tick);
+    };
+    effortMatrixRaf = requestAnimationFrame(tick);
+  }
+
+  function injectEffortDirective() {
+    var lvl = currentEffortIdx();
+    var meta = EFFORT_META[lvl] || EFFORT_META[2];
+    var prefixRe = /^\[思考强度:[^\]]*\]\s*/;
+
+    // Look for an active editor/composer box outside Rhine Dock
+    var candidates = Array.prototype.slice.call(doc.querySelectorAll(
+      '.mock-composer input, textarea, [contenteditable="true"]'
+    )).filter(function (el) {
+      return !el.closest('#agy-rhine-dock') && !el.closest('#agy-rhine-effort-pop') && el.offsetParent !== null;
+    });
+    var target = candidates[0] || null;
+
+    if (target) {
+      if (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') {
+        var cur = String(target.value || '').replace(prefixRe, '');
+        target.value = meta.directive + ' ' + cur;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        var txt = String(target.textContent || '').replace(prefixRe, '');
+        target.textContent = meta.directive + ' ' + txt;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      try { target.focus(); } catch (_) {}
+      showToast('EFFORT // ' + meta.label.toUpperCase(), '已将「' + meta.label + '」思考指令写入输入框', meta.directive);
+      return;
+    }
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(meta.directive).catch(function () {});
+    }
+    showToast('EFFORT // ' + meta.label.toUpperCase(), '已复制「' + meta.label + '」思考指令到剪贴板', meta.directive);
+  }
+
+  function ensureEffortPopMounted() {
+    if (!doc.body) return;
+    if (effortPopEl && doc.getElementById('agy-rhine-effort-pop')) return;
+
+    effortPopEl = doc.createElement('div');
+    effortPopEl.id = 'agy-rhine-effort-pop';
+    effortPopEl.hidden = true;
+    effortPopEl.innerHTML =
+      '<div class="agyre-head">' +
+        '<span class="agyre-title"><i></i><span>思考强度 // REASONING</span></span>' +
+        '<div style="display:flex;align-items:center;gap:8px;">' +
+          '<span class="agyre-val-badge">高</span>' +
+          '<button type="button" class="agyrd-close agyre-close" title="关闭">×</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="agyre-quick-row">' +
+        '<button type="button" class="agyre-instant" aria-pressed="false">⚡ 即答</button>' +
+        '<span class="agyre-desc">深度分步推演（默认）</span>' +
+      '</div>' +
+      '<div class="agyre-ends"><span>更快</span><span>更深</span></div>' +
+      '<div class="agyre-track" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2">' +
+        '<div class="agyre-rail">' +
+          '<div class="agyre-fill"><canvas class="agyre-matrix"></canvas></div>' +
+          '<i class="agyre-stop" style="--k:0"></i>' +
+          '<i class="agyre-stop" style="--k:0.3333"></i>' +
+          '<i class="agyre-stop" style="--k:0.6667"></i>' +
+          '<i class="agyre-stop" style="--k:1"></i>' +
+          '<i class="agyre-thumb"></i>' +
+        '</div>' +
+      '</div>' +
+      '<div class="agyre-scale"><span>即答</span><span>低</span><span>高·默认</span><span>最高</span></div>' +
+      '<div class="agyre-foot">' +
+        '<button type="button" class="agyre-inject-btn">应用指令到对话</button>' +
+        '<span class="agyre-hint">Alt+Shift+E</span>' +
+      '</div>';
+
+    effortPopEl.querySelector('.agyre-close').addEventListener('click', function () { setEffortPopOpen(false); });
+    effortPopEl.querySelector('.agyre-instant').addEventListener('click', function () {
+      var cur = currentEffortIdx();
+      setEffortLevel(cur === 0 ? (state.lastNonZeroEffort || 2) : 0);
+    });
+    effortPopEl.querySelector('.agyre-inject-btn').addEventListener('click', function () {
+      injectEffortDirective();
+      setEffortPopOpen(false);
+    });
+
+    var track = effortPopEl.querySelector('.agyre-track');
+    var pickFromPointer = function (clientX) {
+      var rect = track.getBoundingClientRect();
+      var ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+      setEffortLevel(Math.round(ratio * 3));
+    };
+    track.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      pickFromPointer(ev.clientX);
+      var onMove = function (e2) { pickFromPointer(e2.clientX); };
+      var onUp = function () {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    track.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') { ev.preventDefault(); setEffortLevel(currentEffortIdx() - 1); }
+      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') { ev.preventDefault(); setEffortLevel(currentEffortIdx() + 1); }
+    });
+
+    doc.body.appendChild(effortPopEl);
+    syncEffortPop();
+  }
+
+  function syncEffortPop() {
+    if (!effortPopEl) return;
+    var lvl = currentEffortIdx();
+    var meta = EFFORT_META[lvl] || EFFORT_META[2];
+    var ratio = lvl / 3;
+    effortPopEl.querySelector('.agyre-val-badge').textContent = meta.label;
+    effortPopEl.querySelector('.agyre-desc').textContent = meta.hint;
+    effortPopEl.querySelector('.agyre-instant').setAttribute('aria-pressed', lvl === 0 ? 'true' : 'false');
+    var track = effortPopEl.querySelector('.agyre-track');
+    track.style.setProperty('--agyre-p', String(ratio));
+    track.setAttribute('aria-valuenow', String(lvl));
+    effortPopEl.querySelectorAll('.agyre-stop').forEach(function (st, idx) {
+      st.setAttribute('data-on', idx <= lvl ? '1' : '0');
+    });
+    syncEffortMatrix();
+  }
+
+  function setEffortPopOpen(open) {
+    if (open) ensureEffortPopMounted();
+    if (!effortPopEl) return;
+    effortPopEl.hidden = !open;
+    if (effortBtnEl) effortBtnEl.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      if (dockEl && !dockEl.hidden) setDockOpen(false);
+      syncEffortPop();
+    } else {
+      stopEffortMatrix();
+    }
+  }
+
+  function toggleEffortPop() {
+    if (!cornerBarEl) mountChrome();
+    ensureEffortPopMounted();
+    setEffortPopOpen(effortPopEl ? effortPopEl.hidden : false);
   }
 
   function pushGameContext() {
@@ -1083,16 +1555,39 @@
       doc.body.appendChild(wm);
     }
 
+    if (!doc.getElementById('agy-rhine-corner-bar')) {
+      cornerBarEl = doc.createElement('div');
+      cornerBarEl.id = 'agy-rhine-corner-bar';
+      doc.body.appendChild(cornerBarEl);
+    } else {
+      cornerBarEl = doc.getElementById('agy-rhine-corner-bar');
+    }
+
+    if (!doc.getElementById('agy-rhine-effort-btn')) {
+      effortBtnEl = doc.createElement('button');
+      effortBtnEl.id = 'agy-rhine-effort-btn';
+      effortBtnEl.type = 'button';
+      effortBtnEl.title = '莱茵思考强度滑块 (Alt+Shift+E)';
+      effortBtnEl.setAttribute('aria-expanded', 'false');
+      effortBtnEl.innerHTML =
+        '<span class="agyre-pips"><i></i><i></i><i></i><i></i></span>' +
+        '<span class="agyre-label">高</span>';
+      effortBtnEl.addEventListener('click', toggleEffortPop);
+      effortBtnEl.hidden = !(state.config.showBadge && state.config.effortSlider);
+      cornerBarEl.appendChild(effortBtnEl);
+      syncEffortBtn();
+    }
+
     if (!doc.getElementById('agy-rhine-game-btn')) {
       gameBtnEl = doc.createElement('button');
       gameBtnEl.id = 'agy-rhine-game-btn';
       gameBtnEl.type = 'button';
-      gameBtnEl.title = '摸鱼战术小游戏：源石防线 / 2048 (Alt+Shift+G)';
+      gameBtnEl.title = '摸鱼战术小游戏：源石防线 / 一排源石虫 / 2048 (Alt+Shift+G)';
       gameBtnEl.setAttribute('aria-expanded', 'false');
       gameBtnEl.innerHTML = '<i></i><span>GAMES</span>';
       gameBtnEl.addEventListener('click', function () { toggleGames(); });
       gameBtnEl.hidden = !(state.config.showBadge && state.config.miniGameEnabled);
-      doc.body.appendChild(gameBtnEl);
+      cornerBarEl.appendChild(gameBtnEl);
     }
 
     if (!doc.getElementById('agy-rhine-badge')) {
@@ -1108,7 +1603,7 @@
         '</svg>';
       badgeEl.addEventListener('click', toggleDock);
       badgeEl.hidden = !state.config.showBadge;
-      doc.body.appendChild(badgeEl);
+      cornerBarEl.appendChild(badgeEl);
     }
 
     syncWatermarkText();
@@ -1141,7 +1636,7 @@
         '<div class="agyrd-head">' +
           '<div>' +
             '<div class="agyrd-title"><i></i><span>RHINE LAB · WORKBENCH</span></div>' +
-            '<div class="agyrd-sub">THEME · SPLASH · GAMES · COMPAT v1.1.1</div>' +
+            '<div class="agyrd-sub">THEME · GLASS · FX · EFFORT v1.2.0</div>' +
           '</div>' +
           '<button type="button" class="agyrd-close" title="关闭">×</button>' +
         '</div>' +
@@ -1180,6 +1675,7 @@
               '<div class="agyrd-row"><label for="agyrd-bgOpacity">背景氛围强度</label><div class="agyrd-range-wrap"><input id="agyrd-bgOpacity" class="agyrd-range" type="range" min="0.15" max="1.00" step="0.05"><span id="agyrd-bgOpacity-val" class="agyrd-range-val">85%</span></div></div>' +
               '<div class="agyrd-row"><label for="agyrd-bgBlur">自定义壁纸柔化</label><div class="agyrd-range-wrap"><input id="agyrd-bgBlur" class="agyrd-range" type="range" min="0" max="16" step="1"><span id="agyrd-bgBlur-val" class="agyrd-range-val">2px</span></div></div>' +
               '<div class="agyrd-row"><label for="agyrd-bgParticles">悬浮源石尘埃微光</label><input id="agyrd-bgParticles" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-uiGlass">透明液态玻璃界面</label><input id="agyrd-uiGlass" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-uiDetails">细节装饰（顶线/点阵/选中条）</label><input id="agyrd-uiDetails" type="checkbox"></div>' +
             '</div>' +
             '<div class="agyrd-sec">' +
@@ -1225,6 +1721,13 @@
               '<div class="agyrd-note">AI 执行任务时顶部光束亮起，可随时按 <b>Alt+Shift+G</b> 打开迷你游戏摸鱼等结果；关闭游戏窗口时严格 0fps 零耗电。</div>' +
               '<div class="agyrd-row"><label for="agyrd-taskFeedback">任务执行光束与完成提示</label><input id="agyrd-taskFeedback" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-taskSound">任务完成轻提示音</label><input id="agyrd-taskSound" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-clickFx">点击战术准星波纹</label><input id="agyrd-clickFx" type="checkbox"></div>' +
+              '<div class="agyrd-row"><label for="agyrd-cursorTrail">鼠标拖尾光轨</label><select id="agyrd-cursorTrail">' +
+                '<option value="ribbon">流光丝带</option>' +
+                '<option value="stardust">源石星尘</option>' +
+                '<option value="off">关闭</option>' +
+              '</select></div>' +
+              '<div class="agyrd-row"><label for="agyrd-effortSlider">思考强度滑块 (Alt+Shift+E)</label><input id="agyrd-effortSlider" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-miniGameEnabled">显示底部 GAMES 入口</label><input id="agyrd-miniGameEnabled" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-gameSound">小游戏合成音效</label><input id="agyrd-gameSound" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-snakeSkin">贪吃蛇主角外观</label><select id="agyrd-snakeSkin">' +
@@ -1259,7 +1762,7 @@
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="agyrd-foot"><span>Alt+Shift+R 面板 · Alt+Shift+G 游戏</span><span>v1.1.1</span></div>';
+        '<div class="agyrd-foot"><span>Alt+Shift+R/G/E 快捷键</span><span>v1.2.0</span></div>';
 
       dockEl.querySelector('.agyrd-close').addEventListener('click', function () { setDockOpen(false); });
       dockEl.querySelectorAll('.agyrd-tab').forEach(function (tabBtn) {
@@ -1277,8 +1780,8 @@
         var el = dockEl.querySelector('#agyrd-' + id);
         if (el) el.addEventListener('change', function () { var p = {}; p[id] = el.value; updateConfig(p, true); });
       };
-      ['uiTheme', 'uiDetails', 'bgParticles', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'gameSound', 'compatMode'].forEach(bindBool);
-      ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(bindVal);
+      ['uiTheme', 'uiDetails', 'uiGlass', 'bgParticles', 'clickFx', 'effortSlider', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'gameSound', 'compatMode'].forEach(bindBool);
+      ['base', 'chatBackground', 'cursorTrail', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(bindVal);
 
       var bindNumRange = function (id, suffix, scale) {
         var el = dockEl.querySelector('#agyrd-' + id);
@@ -1342,11 +1845,11 @@
   function syncPanelInputs() {
     if (!dockEl) return;
     var c = state.config;
-    ['uiTheme', 'uiDetails', 'bgParticles', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'gameSound', 'compatMode'].forEach(function (id) {
+    ['uiTheme', 'uiDetails', 'uiGlass', 'bgParticles', 'clickFx', 'effortSlider', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'gameSound', 'compatMode'].forEach(function (id) {
       var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.checked = Boolean(c[id]);
     });
-    ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(function (id) {
+    ['base', 'chatBackground', 'cursorTrail', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(function (id) {
       var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.value = c[id] != null ? String(c[id]) : '';
     });
@@ -1372,7 +1875,10 @@
     if (!dockEl) return;
     dockEl.hidden = !open;
     if (badgeEl) badgeEl.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) syncPanelInputs();
+    if (open) {
+      if (effortPopEl && !effortPopEl.hidden) setEffortPopOpen(false);
+      syncPanelInputs();
+    }
   }
 
   function toggleDock() {
@@ -1388,8 +1894,12 @@
     } else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'G' || e.key === 'g')) {
       e.preventDefault();
       toggleGames();
-    } else if (e.key === 'Escape' && dockEl && !dockEl.hidden) {
-      setDockOpen(false);
+    } else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'E' || e.key === 'e')) {
+      e.preventDefault();
+      toggleEffortPop();
+    } else if (e.key === 'Escape') {
+      if (effortPopEl && !effortPopEl.hidden) setEffortPopOpen(false);
+      else if (dockEl && !dockEl.hidden) setDockOpen(false);
     }
   });
 
@@ -1425,11 +1935,14 @@
     openGames: openGames,
     toggleGames: toggleGames,
     syncGameBtn: syncGameBtn,
+    setEffortLevel: setEffortLevel,
+    toggleEffortPop: toggleEffortPop,
     togglePanel: toggleDock,
     applyTheme: applyTheme,
   };
 
   function init() {
+    initPointerFx();
     if (state.overlayActive) {
       state.splashActive = true;
       applyTheme();
