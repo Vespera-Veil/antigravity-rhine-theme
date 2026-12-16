@@ -63,18 +63,20 @@ check('config.json is valid and normalizes cleanly', () => {
   assert.equal(norm.taskFeedback, true);
   assert.equal(norm.taskSound, true);
   assert.equal(norm.miniGameEnabled, true);
-  assert.equal(norm.bgScene, 'rhine-indoor');
-  assert.equal(norm.bgOpacity, 0.36);
+  assert.equal(norm.chatBackground, 'lone-trail');
+  assert.equal(norm.bgOpacity, 0.85);
   assert.equal(norm.bgBlur, 2);
   assert.equal(norm.bgParticles, true);
   assert.equal(norm.snakeSkin, 'slug');
   assert.equal(norm.gameSound, true);
 
-  const sceneNorm = normalizeConfig({ chatBackground: 'scene', bgScene: 'lone-trail-sky', snakeSkin: 'si_dragon', bgOpacity: 0.99 });
-  assert.equal(sceneNorm.chatBackground, 'scene');
-  assert.equal(sceneNorm.bgScene, 'lone-trail-sky');
+  const sceneNorm = normalizeConfig({ chatBackground: 'scene', snakeSkin: 'si_dragon', bgOpacity: 0.99 });
+  assert.equal(sceneNorm.chatBackground, 'lone-trail');
   assert.equal(sceneNorm.snakeSkin, 'si_dragon');
-  assert.equal(sceneNorm.bgOpacity, 0.75);
+  assert.equal(sceneNorm.bgOpacity, 0.99);
+  const prismNorm = normalizeConfig({ chatBackground: 'prism', bgOpacity: 1.5 });
+  assert.equal(prismNorm.chatBackground, 'prism');
+  assert.equal(prismNorm.bgOpacity, 1);
   const acc = resolveAccentColors(norm);
   assert.equal(acc.light, '#e46f24');
   assert.equal(acc.dark, '#f0893e');
@@ -112,7 +114,8 @@ check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   assert.ok(theme.includes('#agy-rhine-game-btn'));
   assert.ok(theme.includes('data-agy-base="obsidian"'));
   assert.ok(theme.includes('data-agy-base="endfield"'));
-  assert.ok(theme.includes('.rc-scene-img'));
+  assert.ok(theme.includes('.rc-lt-svg'));
+  assert.ok(theme.includes('.rc-prism-aurora'));
   assert.ok(theme.includes('#agy-rhine-particles'));
   const gamesCss = fs.readFileSync(path.join(ROOT, 'src', 'minigames.css'), 'utf8');
   assert.ok(gamesCss.includes('#agy-rhine-game'));
@@ -120,7 +123,8 @@ check('CSS stylesheets, mini-games, and pack API contracts exist', () => {
   assert.ok(gamesCss.includes('.agyrg-snake-canvas'));
   const gamesJs = fs.readFileSync(path.join(ROOT, 'src', 'minigames.js'), 'utf8');
   assert.ok(gamesJs.includes('createSnakeEngine'));
-  assert.ok(gamesJs.includes('si_dragon'));
+  assert.ok(gamesJs.includes('祀最帅气的龙'));
+  assert.ok(gamesJs.includes('acid-slug-hd'));
   assert.ok(gamesJs.includes('castSkill'));
   const accessCss = fs.readFileSync(path.join(ROOT, 'src', 'splash-access.css'), 'utf8');
   assert.ok(accessCss.includes('#agy-startup-root'));

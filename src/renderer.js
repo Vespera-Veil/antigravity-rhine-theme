@@ -261,8 +261,8 @@
       html.setAttribute('data-agy-rhine', '1');
       html.setAttribute('data-agy-base', cfg.base || 'warm');
       html.setAttribute('data-agy-details', cfg.uiDetails ? '1' : '0');
-      html.setAttribute('data-agy-bg', cfg.chatBackground || 'grid');
-      html.style.setProperty('--rc-scene-opacity', String(cfg.bgOpacity != null ? cfg.bgOpacity : 0.36));
+      html.setAttribute('data-agy-bg', cfg.chatBackground || 'lone-trail');
+      html.style.setProperty('--rc-intensity', String(cfg.bgOpacity != null ? cfg.bgOpacity : 0.85));
       html.style.setProperty('--rc-scene-blur', String(cfg.bgBlur != null ? cfg.bgBlur : 2) + 'px');
     } else {
       html.removeAttribute('data-agy-rhine');
@@ -295,29 +295,14 @@
     return base + rel.split('/').map(encodeURIComponent).join('/');
   }
 
-  function resolveSceneUrl(cfg) {
+  function resolveCustomWallpaperUrl() {
     var pack = (state.assets && state.assets.pack) || {};
-    var bgs = pack.bgs || {};
     var customBgs = Array.isArray(pack.customBgs) ? pack.customBgs : [];
-    var allRels = Object.keys(bgs).map(function (k) { return bgs[k]; }).concat(customBgs);
-    if (!allRels.length) return '';
-
-    var pick = cfg.bgScene || 'rhine-indoor';
-    if (pick === 'custom' && customBgs.length > 0) {
-      if (!state.resolvedSceneUrl || customBgs.indexOf(state.resolvedSceneUrl) < 0) {
-        state.resolvedSceneUrl = customBgs[Math.floor(Math.random() * customBgs.length)];
-      }
-      return resolvePackUrl(state.resolvedSceneUrl);
+    if (!customBgs.length) return '';
+    if (!state.resolvedSceneUrl || customBgs.indexOf(state.resolvedSceneUrl) < 0) {
+      state.resolvedSceneUrl = customBgs[Math.floor(Math.random() * customBgs.length)];
     }
-    if (pick === 'random') {
-      if (!state.resolvedSceneUrl || allRels.indexOf(state.resolvedSceneUrl) < 0) {
-        state.resolvedSceneUrl = allRels[Math.floor(Math.random() * allRels.length)];
-      }
-      return resolvePackUrl(state.resolvedSceneUrl);
-    }
-    var rel = bgs[pick] || allRels[0];
-    state.resolvedSceneUrl = rel;
-    return resolvePackUrl(rel);
+    return resolvePackUrl(state.resolvedSceneUrl);
   }
 
   function renderChatCanvas() {
@@ -335,13 +320,13 @@
       doc.body.appendChild(canvas);
     }
 
-    var sceneUrlPreview = resolveSceneUrl(cfg);
-    var mode = cfg.chatBackground || 'grid';
+    var customUrl = resolveCustomWallpaperUrl();
+    var mode = cfg.chatBackground || 'lone-trail';
+    if (mode === 'scene') mode = 'lone-trail';
     if (mode === 'random') {
       if (!state.resolvedBg) {
-        var opts = sceneUrlPreview
-          ? ['scene', 'scene', 'grid', 'diagonal', 'horizon', 'endfield']
-          : ['grid', 'diagonal', 'horizon', 'endfield', 'plain'];
+        var opts = ['lone-trail', 'diagonal', 'grid', 'prism', 'endfield', 'horizon'];
+        if (customUrl) opts.push('custom');
         state.resolvedBg = opts[Math.floor(Math.random() * opts.length)];
       }
       mode = state.resolvedBg;
@@ -349,8 +334,8 @@
       state.resolvedBg = mode;
     }
 
-    if (mode === 'scene' && !sceneUrlPreview) {
-      mode = 'grid';
+    if (mode === 'custom' && !customUrl) {
+      mode = 'lone-trail';
     }
 
     var dark = detectDarkMode();
@@ -359,6 +344,13 @@
     var pack = (state.assets && state.assets.pack) || {};
     var rhineLogoRel = pack.factions && pack.factions.logo_rhine;
     var logoHtml = rhineLogoRel ? '<img class="rc-rhine-logo" src="' + resolvePackUrl(rhineLogoRel) + '" alt="" decoding="async">' : '';
+    var imgUrl = state.assets && state.assets.images
+      ? (dark ? state.assets.images.barsDark : state.assets.images.barsLight)
+      : '';
+    if (!imgUrl && !state.isPreview && !state.requestedAssets.images && (mode === 'lone-trail' || mode === 'diagonal' || mode === 'grid')) {
+      ensureAssets('images', renderChatCanvas);
+    }
+    var barsStyle = imgUrl ? ' style="background-image:url(\'' + imgUrl + '\')"' : '';
     var baseFrame =
       '<i class="rc-halo"></i>' +
       '<i class="rc-grid"></i>' +
@@ -366,16 +358,47 @@
       '<i class="rc-corner rc-c-bl"></i><i class="rc-corner rc-c-br"></i>' +
       '<i class="rc-ruler"></i>';
 
-    if (mode === 'scene') {
-      var sceneLabel = String(cfg.bgScene || 'rhine-indoor').toUpperCase();
+    if (mode === 'custom') {
       canvas.innerHTML =
         '<div class="rc-scene-wrap">' +
-          '<img class="rc-scene-img" src="' + sceneUrlPreview + '" alt="" decoding="async">' +
+          '<img class="rc-scene-img" src="' + customUrl + '" alt="" decoding="async">' +
           '<div class="rc-scene-scrim"></div>' +
         '</div>' +
         baseFrame +
         logoHtml +
-        '<div class="rc-panel-tag">ARCHIVE SCENE // ' + sceneLabel + '</div>' +
+        '<div class="rc-panel-tag">CUSTOM ARCHIVE WALLPAPER</div>' +
+        '<div class="rc-wordmark">' + word + '</div>';
+    } else if (mode === 'lone-trail') {
+      canvas.innerHTML =
+        baseFrame +
+        '<i class="rc-lt-glow"></i>' +
+        '<i class="rc-bars"' + barsStyle + ' style="' + (imgUrl ? 'background-image:url(\'' + imgUrl + '\');opacity:0.15;' : 'opacity:0.15;') + '"></i>' +
+        '<svg class="rc-lt-svg" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">' +
+          '<circle cx="1220" cy="190" r="360" stroke="var(--rc-ink-strong)" stroke-width="1" stroke-dasharray="5 5" opacity="0.55"/>' +
+          '<circle cx="1220" cy="190" r="245" stroke="var(--rc-accent)" stroke-width="1.15" opacity="0.52"/>' +
+          '<circle cx="1220" cy="190" r="118" stroke="var(--rc-ink-strong)" stroke-width="0.9" opacity="0.55"/>' +
+          '<path d="M220 820 Q 790 610 1480 40" stroke="var(--rc-accent)" stroke-width="1.3" opacity="0.72"/>' +
+          '<line x1="1080" y1="0" x2="780" y2="900" stroke="var(--rc-accent)" stroke-width="1.05" opacity="0.48"/>' +
+          '<rect x="927" y="447" width="6" height="6" fill="var(--rc-accent)" opacity="0.88"/>' +
+          '<rect x="1217" y="187" width="6" height="6" fill="var(--rc-accent)" opacity="0.88"/>' +
+          '<circle cx="640" cy="602" r="4" stroke="var(--rc-accent)" stroke-width="1.4" opacity="0.8"/>' +
+        '</svg>' +
+        logoHtml +
+        '<div class="rc-lt-tag"><div><b>LONE TRAIL</b> // ORBITAL TELEMETRY</div><div>ALTITUDE 6000M · FIRMAMENT · ' + code + '</div></div>' +
+        '<div class="rc-wordmark">' + word + '</div>';
+    } else if (mode === 'prism') {
+      canvas.innerHTML =
+        baseFrame +
+        '<i class="rc-prism-aurora"></i>' +
+        '<svg class="rc-prism-svg" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">' +
+          '<line x1="360" y1="900" x2="1240" y2="0" stroke="var(--rc-accent)" stroke-width="1.15" opacity="0.55"/>' +
+          '<line x1="450" y1="900" x2="1330" y2="0" stroke="var(--rc-ink-strong)" stroke-width="0.8" opacity="0.48"/>' +
+          '<line x1="880" y1="900" x2="1560" y2="210" stroke="var(--rc-ink-strong)" stroke-width="0.8" stroke-dasharray="4 6" opacity="0.45"/>' +
+          '<circle cx="1180" cy="240" r="88" stroke="var(--rc-accent)" stroke-width="1" opacity="0.4"/>' +
+          '<circle cx="1180" cy="240" r="144" stroke="var(--rc-ink-strong)" stroke-width="0.7" opacity="0.32"/>' +
+          '<rect x="945" y="297" width="6" height="6" fill="var(--rc-accent)" opacity="0.82"/>' +
+        '</svg>' +
+        '<div class="rc-panel-tag">OBSIDIAN PRISM // OPTICAL DISPERSION</div>' +
         '<div class="rc-wordmark">' + word + '</div>';
     } else if (mode === 'grid') {
       var cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map(function (c) { return '<span>' + c + '</span>'; }).join('');
@@ -389,6 +412,7 @@
         '</svg>';
       canvas.innerHTML =
         baseFrame +
+        '<i class="rc-bars"' + (imgUrl ? ' style="background-image:url(\'' + imgUrl + '\');opacity:0.11;"' : ' style="opacity:0.11;"') + '></i>' +
         '<div class="rc-cols">' + cols + '</div>' +
         '<div class="rc-rows">' + rows + '</div>' +
         '<div class="rc-b02"></div>' +
@@ -404,21 +428,17 @@
         '</div>' +
         '<div class="rc-wordmark">' + word + '</div>';
     } else if (mode === 'diagonal') {
-      var imgUrl = state.assets && state.assets.images
-        ? (dark ? state.assets.images.barsDark : state.assets.images.barsLight)
-        : '';
-      if (!imgUrl && !state.isPreview && !state.requestedAssets.images) {
-        ensureAssets('images', renderChatCanvas);
-      }
-      var barsStyle = imgUrl ? ' style="background-image:url(\'' + imgUrl + '\')"' : '';
       canvas.innerHTML =
         baseFrame +
         '<i class="rc-bars"' + barsStyle + '></i>' +
         '<svg class="rc-diag-svg" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">' +
-          '<line x1="1040" y1="0" x2="770" y2="900" stroke="var(--rc-accent)" stroke-width="1.2" opacity="0.65"/>' +
-          '<line x1="1040" y1="0" x2="1600" y2="340" stroke="var(--rc-ink-strong)" stroke-width="0.8" opacity="0.5"/>' +
-          '<rect x="899" y="468" width="6" height="6" fill="var(--rc-accent)" opacity="0.8"/>' +
+          '<line x1="1060" y1="0" x2="770" y2="900" stroke="var(--rc-accent)" stroke-width="1.25" opacity="0.72"/>' +
+          '<line x1="1120" y1="0" x2="880" y2="900" stroke="var(--rc-ink-strong)" stroke-width="0.75" opacity="0.45"/>' +
+          '<line x1="1060" y1="0" x2="1600" y2="330" stroke="var(--rc-ink-strong)" stroke-width="0.85" opacity="0.5"/>' +
+          '<rect x="912" y="447" width="6" height="6" fill="var(--rc-accent)" opacity="0.86"/>' +
+          '<rect x="1312" y="154" width="5" height="5" fill="var(--rc-ink-strong)" opacity="0.68"/>' +
         '</svg>' +
+        logoHtml +
         '<div class="rc-panel-tag">PANEL 07 · STRUCTURE // SLOPE 0.30</div>' +
         '<div class="rc-wordmark">' + word + '</div>';
     } else if (mode === 'horizon') {
@@ -1121,7 +1141,7 @@
         '<div class="agyrd-head">' +
           '<div>' +
             '<div class="agyrd-title"><i></i><span>RHINE LAB · WORKBENCH</span></div>' +
-            '<div class="agyrd-sub">THEME · SPLASH · GAMES · COMPAT v1.1.0</div>' +
+            '<div class="agyrd-sub">THEME · SPLASH · GAMES · COMPAT v1.1.1</div>' +
           '</div>' +
           '<button type="button" class="agyrd-close" title="关闭">×</button>' +
         '</div>' +
@@ -1145,28 +1165,20 @@
                 '<option value="official">保留原版底色</option>' +
               '</select></div>' +
               '<div class="agyrd-row"><label for="agyrd-chatBackground">聊天窗口背景</label><select id="agyrd-chatBackground">' +
-                '<option value="scene">场景原画 (CG素材包)</option>' +
-                '<option value="grid">档案图纸（B-02/印章）</option>' +
-                '<option value="diagonal">对角板条</option>' +
+                '<option value="lone-trail">孤星轨道天穹 (推荐)</option>' +
+                '<option value="diagonal">莱茵建筑光栅</option>' +
+                '<option value="grid">莱茵档案图纸</option>' +
+                '<option value="prism">黑曜石棱镜极光</option>' +
+                '<option value="endfield">终末地工业协议</option>' +
                 '<option value="horizon">地平线测绘</option>' +
-                '<option value="endfield">终末地协议图腾</option>' +
                 '<option value="plain">素净网格</option>' +
+                '<option value="custom">自定义壁纸 (custom/)</option>' +
                 '<option value="random">每次随机</option>' +
                 '<option value="off">关闭</option>' +
               '</select></div>' +
               '<div class="agyrd-pack-status"><span id="agyrd-pack-status-text">检查素材包...</span><button type="button" class="agyrd-mini-btn agyrd-btn" style="padding:2px 7px;font-size:10px;" data-act="refresh-pack">扫描</button></div>' +
-              '<div class="agyrd-row"><label for="agyrd-bgScene">场景原画</label><select id="agyrd-bgScene">' +
-                '<option value="rhine-indoor">莱茵总控大厅</option>' +
-                '<option value="rhine-corridor">莱茵实验长廊</option>' +
-                '<option value="rhine-meeting">莱茵会议室</option>' +
-                '<option value="rhine-ecolab">生态科实验室</option>' +
-                '<option value="lone-trail-sky">孤星天穹</option>' +
-                '<option value="stargate">星门激活</option>' +
-                '<option value="custom">自定义目录 (custom/)</option>' +
-                '<option value="random">每次随机场景</option>' +
-              '</select></div>' +
-              '<div class="agyrd-row"><label for="agyrd-bgOpacity">场景浓度</label><div class="agyrd-range-wrap"><input id="agyrd-bgOpacity" class="agyrd-range" type="range" min="0.10" max="0.75" step="0.02"><span id="agyrd-bgOpacity-val" class="agyrd-range-val">36%</span></div></div>' +
-              '<div class="agyrd-row"><label for="agyrd-bgBlur">景深柔化</label><div class="agyrd-range-wrap"><input id="agyrd-bgBlur" class="agyrd-range" type="range" min="0" max="16" step="1"><span id="agyrd-bgBlur-val" class="agyrd-range-val">2px</span></div></div>' +
+              '<div class="agyrd-row"><label for="agyrd-bgOpacity">背景氛围强度</label><div class="agyrd-range-wrap"><input id="agyrd-bgOpacity" class="agyrd-range" type="range" min="0.15" max="1.00" step="0.05"><span id="agyrd-bgOpacity-val" class="agyrd-range-val">85%</span></div></div>' +
+              '<div class="agyrd-row"><label for="agyrd-bgBlur">自定义壁纸柔化</label><div class="agyrd-range-wrap"><input id="agyrd-bgBlur" class="agyrd-range" type="range" min="0" max="16" step="1"><span id="agyrd-bgBlur-val" class="agyrd-range-val">2px</span></div></div>' +
               '<div class="agyrd-row"><label for="agyrd-bgParticles">悬浮源石尘埃微光</label><input id="agyrd-bgParticles" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-uiDetails">细节装饰（顶线/点阵/选中条）</label><input id="agyrd-uiDetails" type="checkbox"></div>' +
             '</div>' +
@@ -1216,12 +1228,12 @@
               '<div class="agyrd-row"><label for="agyrd-miniGameEnabled">显示底部 GAMES 入口</label><input id="agyrd-miniGameEnabled" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-gameSound">小游戏合成音效</label><input id="agyrd-gameSound" type="checkbox"></div>' +
               '<div class="agyrd-row"><label for="agyrd-snakeSkin">贪吃蛇主角外观</label><select id="agyrd-snakeSkin">' +
-                '<option value="slug">源石虫 (Rhine Slug)</option>' +
-                '<option value="si_dragon">祀画的龙（终末地简笔画）</option>' +
+                '<option value="slug">一排源石虫 (Rhine Slugs)</option>' +
+                '<option value="si_dragon">祀最帅气的龙（终末地水墨简笔画）</option>' +
               '</select></div>' +
               '<div class="agyrd-actions">' +
                 '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="open-td">启动·源石防线 (2.5D塔防)</button>' +
-                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="open-snake">启动·贪吃源石虫 / 祀龙</button>' +
+                '<button type="button" class="agyrd-btn agyrd-btn--primary" data-act="open-snake">启动·一排源石虫 / 祀最帅气的龙</button>' +
                 '<button type="button" class="agyrd-btn" data-act="open-2048">启动·材料 2048</button>' +
                 '<button type="button" class="agyrd-btn" data-act="demo-done">测试·任务完成态</button>' +
               '</div>' +
@@ -1247,7 +1259,7 @@
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="agyrd-foot"><span>Alt+Shift+R 面板 · Alt+Shift+G 游戏</span><span>v1.1.0</span></div>';
+        '<div class="agyrd-foot"><span>Alt+Shift+R 面板 · Alt+Shift+G 游戏</span><span>v1.1.1</span></div>';
 
       dockEl.querySelector('.agyrd-close').addEventListener('click', function () { setDockOpen(false); });
       dockEl.querySelectorAll('.agyrd-tab').forEach(function (tabBtn) {
@@ -1266,7 +1278,7 @@
         if (el) el.addEventListener('change', function () { var p = {}; p[id] = el.value; updateConfig(p, true); });
       };
       ['uiTheme', 'uiDetails', 'bgParticles', 'splashEnabled', 'requireInteraction', 'glass', 'voice', 'taskFeedback', 'taskSound', 'miniGameEnabled', 'gameSound', 'compatMode'].forEach(bindBool);
-      ['base', 'chatBackground', 'bgScene', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(bindVal);
+      ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(bindVal);
 
       var bindNumRange = function (id, suffix, scale) {
         var el = dockEl.querySelector('#agyrd-' + id);
@@ -1300,10 +1312,8 @@
       dockEl.querySelector('[data-act="refresh-canvas"]').addEventListener('click', function () {
         state.resolvedBg = '';
         state.resolvedSceneUrl = '';
-        if (state.config.chatBackground === 'scene' && state.config.bgScene === 'random') {
-          renderChatCanvas();
-        } else if (state.config.chatBackground !== 'random') {
-          var cycle = ['scene', 'grid', 'diagonal', 'horizon', 'endfield', 'plain'];
+        if (state.config.chatBackground !== 'random') {
+          var cycle = ['lone-trail', 'diagonal', 'grid', 'prism', 'endfield', 'horizon', 'plain'];
           var nextIdx = (cycle.indexOf(state.config.chatBackground) + 1) % cycle.length;
           updateConfig({ chatBackground: cycle[nextIdx] }, true);
         } else {
@@ -1336,14 +1346,14 @@
       var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.checked = Boolean(c[id]);
     });
-    ['base', 'chatBackground', 'bgScene', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(function (id) {
+    ['base', 'chatBackground', 'resumeEffect', 'splashStyle', 'splashWhen', 'splashTheme', 'finaleVoice', 'identity', 'identityId', 'snakeSkin'].forEach(function (id) {
       var el = dockEl.querySelector('#agyrd-' + id);
       if (el) el.value = c[id] != null ? String(c[id]) : '';
     });
     var opEl = dockEl.querySelector('#agyrd-bgOpacity');
-    if (opEl) opEl.value = String(c.bgOpacity != null ? c.bgOpacity : 0.36);
+    if (opEl) opEl.value = String(c.bgOpacity != null ? c.bgOpacity : 0.85);
     var opVal = dockEl.querySelector('#agyrd-bgOpacity-val');
-    if (opVal) opVal.textContent = Math.round((c.bgOpacity != null ? c.bgOpacity : 0.36) * 100) + '%';
+    if (opVal) opVal.textContent = Math.round((c.bgOpacity != null ? c.bgOpacity : 0.85) * 100) + '%';
     var blEl = dockEl.querySelector('#agyrd-bgBlur');
     if (blEl) blEl.value = String(c.bgBlur != null ? c.bgBlur : 2);
     var blVal = dockEl.querySelector('#agyrd-bgBlur-val');

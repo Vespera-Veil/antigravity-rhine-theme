@@ -1,7 +1,7 @@
 /* ============================================================================
  * agy-rhine-theme — Tactical Mini-Game Suite (v1.1.0, Lazy-loaded)
  *   1. Originium Defense 2.5D (源石防线 · 2.5D 立绘/精灵/SP爆发技能塔防)
- *   2. Greedy Originium Slug / Si's Ink Dragon (贪吃源石虫 / 终末地·祀画的龙)
+ *   2. Greedy Originium Slug Parade / Si's Handsome Dragon (一排源石虫 / 祀最帅气的龙)
  *   3. Arknights Material Synthesis 2048 (干员养成材料合成矩阵)
  * Strict 0fps budget when closed, paused, blurred, or hidden.
  * ========================================================================== */
@@ -923,7 +923,7 @@
   }
 
   /* ══════════════════════════════════════════════════════════════════════════
-   * GAME 2: GREEDY ORIGINIUM SLUG / SI'S INK-WASH DRAGON (贪吃源石虫 / 祀画的龙)
+   * GAME 2: ORIGINIUM SLUG PARADE / SI'S HANDSOME DRAGON (一排源石虫 / 祀最帅气的龙)
    * ══════════════════════════════════════════════════════════════════════════ */
   var snakeEngine = null;
   function createSnakeEngine(paneEl) {
@@ -963,7 +963,7 @@
 
     function syncButtons() {
       if (skinBtn) {
-        skinBtn.textContent = skin === 'si_dragon' ? '皮肤: 祀画的龙' : '皮肤: 源石虫';
+        skinBtn.textContent = skin === 'si_dragon' ? '皮肤: 祀最帅气的龙' : '皮肤: 一排源石虫';
         skinBtn.setAttribute('data-on', skin === 'si_dragon' ? '1' : '0');
       }
       if (speedBtn) speedBtn.textContent = SPEEDS[speedIdx].label;
@@ -1379,38 +1379,60 @@
           ctx.restore();
         }
 
-        // Slug body segments tail-to-neck
-        for (var j = pts.length - 1; j >= 1; j--) {
+        // Originium Slug Parade tail-to-leader (一排源石虫队伍)
+        for (var j = pts.length - 1; j >= 0; j--) {
           var s = pts[j];
-          var sz = Math.max(5.5, 10 - (j / Math.max(6, pts.length)) * 4);
-          ctx.fillStyle = '#252320';
-          ctx.strokeStyle = j % 2 === 0 ? '#e46f24' : '#ffe100';
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, sz, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#ffe100';
-          ctx.beginPath();
-          ctx.arc(s.x, s.y + 1, sz * 0.34, 0, Math.PI * 2);
-          ctx.fill();
-        }
+          var prevSeg = j > 0 ? pts[j - 1] : null;
+          var dx = state.dir.x;
+          var dy = state.dir.y;
+          if (prevSeg) {
+            dx = prevSeg.x - s.x;
+            dy = prevSeg.y - s.y;
+            if (Math.abs(dx) > CELL * 2) dx = state.body[j - 1].x > state.body[j].x ? -1 : 1;
+            if (Math.abs(dy) > CELL * 2) dy = state.body[j - 1].y > state.body[j].y ? -1 : 1;
+          }
 
-        // Slug HD Head (`源石虫2.png`) or crisp faceted crystal slug
-        var slugHead = resolvePackImg('sprites', 'slug-hd') || resolvePackImg('td', 'enemy_slug');
-        ctx.save();
-        ctx.translate(pts[0].x, pts[0].y + Math.sin(animTime * 10) * 0.9);
-        if (state.dir.x < 0) ctx.scale(-1, 1);
-        else if (state.dir.y !== 0) ctx.rotate(state.dir.y * Math.PI * 0.42);
-        if (slugHead) {
-          ctx.drawImage(slugHead, -15, -15, 30, 30);
-        } else {
-          ctx.fillStyle = '#36322d';
-          ctx.strokeStyle = '#ffe100';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.ellipse(0, 0, 11, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          var bob = Math.sin(animTime * 11 - j * 0.85) * 1.4;
+          var squish = 1 + 0.06 * Math.sin(animTime * 11 - j * 0.85);
+          var sz = j === 0 ? 29 : Math.max(19, 25 - Math.floor(j * 0.4));
+
+          // Ground shadow
+          ctx.fillStyle = 'rgba(0,0,0,0.42)';
+          ctx.beginPath();
+          ctx.ellipse(s.x, s.y + sz * 0.28, sz * 0.4, sz * 0.16, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          var useAcid = j > 0 && j % 4 === 0;
+          var slugSpr = useAcid
+            ? (resolvePackImg('sprites', 'acid-slug-hd') || resolvePackImg('td', 'enemy_fast') || resolvePackImg('sprites', 'slug-hd'))
+            : (resolvePackImg('sprites', 'slug-hd') || resolvePackImg('td', 'enemy_slug'));
+
+          ctx.save();
+          ctx.translate(s.x, s.y + bob);
+          if (j === 0) {
+            ctx.strokeStyle = 'rgba(255, 225, 0, 0.36)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.arc(0, 0, sz * 0.48, 0, Math.PI * 2); ctx.stroke();
+          }
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            if (dx < 0) ctx.scale(-1, 1);
+          } else if (dy !== 0) {
+            ctx.rotate(dy > 0 ? Math.PI * 0.42 : -Math.PI * 0.42);
+          }
+          ctx.scale(squish, 2 - squish);
+
+          if (slugSpr) {
+            ctx.drawImage(slugSpr, -sz * 0.5, -sz * 0.52, sz, sz);
+          } else {
+            ctx.fillStyle = useAcid ? '#424926' : '#322f2b';
+            ctx.strokeStyle = useAcid ? '#a6e22e' : '#ffe100';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.ellipse(0, 1, sz * 0.38, sz * 0.26, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = useAcid ? '#c8ff4a' : '#ffe100';
+            ctx.fillRect(-sz * 0.16, sz * 0.1, sz * 0.36, 3);
+          }
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       // Eat particles
@@ -1429,7 +1451,7 @@
         ctx.fillStyle = '#ffe100';
         ctx.font = 'bold 18px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText((skin === 'si_dragon' ? '墨尽画卷停' : 'SLUG OFFLINE') + ' // SCORE ' + state.score, canvas.width / 2, canvas.height / 2 - 8);
+        ctx.fillText((skin === 'si_dragon' ? '祀最帅气的龙 · 墨尽画卷停' : 'SLUG PARADE HALTED') + ' // SCORE ' + state.score, canvas.width / 2, canvas.height / 2 - 8);
         ctx.fillStyle = '#e5e0d4';
         ctx.font = '12px sans-serif';
         ctx.fillText('按 Space 或点击画面重新开始', canvas.width / 2, canvas.height / 2 + 18);
@@ -1728,7 +1750,7 @@
               '<span>BEST: <b class="agyrg-snake-best">0</b></span>' +
             '</div>' +
             '<div class="agyrg-snake-ctrl">' +
-              '<button type="button" class="agyrg-mini-btn" data-snk="skin">皮肤: 源石虫</button>' +
+              '<button type="button" class="agyrg-mini-btn" data-snk="skin">皮肤: 一排源石虫</button>' +
               '<button type="button" class="agyrg-mini-btn" data-snk="speed">标准</button>' +
               '<button type="button" class="agyrg-mini-btn" data-snk="wall" data-on="1">穿墙</button>' +
               '<button type="button" class="agyrg-mini-btn" data-snk="pause" data-on="0">暂停</button>' +
@@ -1736,7 +1758,7 @@
             '</div>' +
           '</div>' +
           '<canvas class="agyrg-snake-canvas" width="460" height="308"></canvas>' +
-          '<div class="agyrg-snake-tip"><span>方向键 / WASD 控制方向 · Space 暂停</span><span>可切换终末地·祀画的龙皮肤</span></div>' +
+          '<div class="agyrg-snake-tip"><span>方向键 / WASD 控制方向 · Space 暂停</span><span>可切换终末地·祀最帅气的龙皮肤</span></div>' +
         '</div>' +
 
         '<div class="agyrg-pane" data-gpane="2048" hidden>' +

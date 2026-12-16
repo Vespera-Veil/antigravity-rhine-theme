@@ -243,17 +243,17 @@
         </div>
 
         <div class="mock-card">
-          <h3>04 // LIVE TELEMETRY &amp; GAMES (v1.1.0)</h3>
-          <p style="margin:0;font-size:13px;color:var(--secondary-foreground);">CG 场景底图与粒子氛围、AI 任务遥测与 2.5D 塔防 / 贪吃源石虫（祀画的龙）/ 材料 2048。</p>
+          <h3>04 // LIVE TELEMETRY &amp; GAMES (v1.1.1)</h3>
+          <p style="margin:0;font-size:13px;color:var(--secondary-foreground);">孤星轨道 / 黑曜石棱镜 / 莱茵光栅氛围、AI 任务遥测与 2.5D 塔防 / 一排源石虫（祀最帅气的龙）/ 材料 2048。</p>
           <div class="mock-btns">
-            <button class="mock-btn" id="btn-scene-cg">莱茵 CG 场景</button>
+            <button class="mock-btn" id="btn-bg-lt">孤星轨道背景</button>
+            <button class="mock-btn" id="btn-bg-prism">黑曜石棱镜</button>
+            <button class="mock-btn" id="btn-bg-diag">莱茵建筑光栅</button>
             <button class="mock-btn" id="btn-preset-endfield">终末地预设</button>
-            <button class="mock-btn" id="btn-preset-obsidian">黑曜石预设</button>
-            <button class="mock-btn" id="btn-compat">切换兼容模式</button>
             <button class="mock-btn" id="btn-done">模拟任务完成</button>
             <button class="mock-btn primary" id="btn-td">源石防线 (2.5D)</button>
-            <button class="mock-btn primary" id="btn-snake-slug">贪吃源石虫</button>
-            <button class="mock-btn primary" id="btn-snake-dragon">祀画的龙</button>
+            <button class="mock-btn primary" id="btn-snake-slug">一排源石虫</button>
+            <button class="mock-btn primary" id="btn-snake-dragon">祀最帅气的龙</button>
             <button class="mock-btn" id="btn-2048">材料 2048</button>
           </div>
         </div>
@@ -326,17 +326,17 @@
         document.querySelectorAll('[data-resume]').forEach(function (b) {
           b.onclick = function () { api.playResume(b.dataset.resume); };
         });
-        document.getElementById('btn-scene-cg').onclick = function () {
-          api.updateConfig({ compatMode: false, uiTheme: true, chatBackground: 'scene', bgScene: 'rhine-indoor' });
+        document.getElementById('btn-bg-lt').onclick = function () {
+          api.updateConfig({ compatMode: false, uiTheme: true, chatBackground: 'lone-trail' });
+        };
+        document.getElementById('btn-bg-prism').onclick = function () {
+          api.updateConfig({ compatMode: false, uiTheme: true, base: 'obsidian', accent: 'rhine', chatBackground: 'prism' });
+        };
+        document.getElementById('btn-bg-diag').onclick = function () {
+          api.updateConfig({ compatMode: false, uiTheme: true, base: 'warm', accent: 'rhine', chatBackground: 'diagonal' });
         };
         document.getElementById('btn-preset-endfield').onclick = function () {
           api.updateConfig({ compatMode: false, uiTheme: true, base: 'endfield', accent: 'endfield', chatBackground: 'endfield' });
-        };
-        document.getElementById('btn-preset-obsidian').onclick = function () {
-          api.updateConfig({ compatMode: false, uiTheme: true, base: 'obsidian', accent: 'rhine', chatBackground: 'grid' });
-        };
-        document.getElementById('btn-compat').onclick = function () {
-          api.updateConfig({ compatMode: !api.getConfig().compatMode });
         };
         document.getElementById('btn-done').onclick = function () {
           api.onAgentCount(1);

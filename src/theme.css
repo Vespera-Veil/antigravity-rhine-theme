@@ -402,15 +402,16 @@ html:not([data-agy-details="1"]) #agy-rhine-watermark:not([data-busy="1"]) {
   --rc-ink-faint: color-mix(in srgb, var(--foreground, #181715) 6%, transparent);
   --rc-accent: var(--agy-rl-accent, #e46f24);
   --rc-accent-soft: color-mix(in srgb, var(--rc-accent) 24%, transparent);
-  --rc-accent-glow: color-mix(in srgb, var(--rc-accent) 8%, transparent);
-  opacity: 0.86;
+  --rc-accent-glow: color-mix(in srgb, var(--rc-accent) 12%, transparent);
+  opacity: var(--rc-intensity, 0.85);
+  transition: opacity 220ms ease;
 }
 html[data-agy-mode="dark"] #agy-rhine-canvas {
   --rc-ink: color-mix(in srgb, var(--foreground, #eceae4) 13%, transparent);
   --rc-ink-strong: color-mix(in srgb, var(--foreground, #eceae4) 24%, transparent);
   --rc-ink-faint: color-mix(in srgb, var(--foreground, #eceae4) 5.5%, transparent);
-  --rc-accent-glow: color-mix(in srgb, var(--rc-accent) 10%, transparent);
-  opacity: 0.8;
+  --rc-accent-glow: color-mix(in srgb, var(--rc-accent) 14%, transparent);
+  opacity: var(--rc-intensity, 0.85);
 }
 html:not([data-agy-rhine="1"]) #agy-rhine-canvas,
 html[data-agy-bg="off"] #agy-rhine-canvas {
@@ -426,8 +427,9 @@ html[data-agy-bg="off"] #agy-rhine-canvas {
 #agy-rhine-canvas .rc-halo {
   inset: 0;
   background:
-    radial-gradient(540px 210px at 56% 72%, var(--rc-accent-glow) 0%, transparent 72%),
-    radial-gradient(120% 100% at 50% 48%, transparent 62%, color-mix(in srgb, var(--foreground, #000) 4%, transparent) 100%);
+    radial-gradient(640px 260px at 56% 62%, var(--rc-accent-glow) 0%, transparent 72%),
+    radial-gradient(480px 320px at 84% 24%, color-mix(in srgb, var(--rc-accent) 5%, transparent) 0%, transparent 70%),
+    radial-gradient(120% 100% at 50% 48%, transparent 58%, color-mix(in srgb, var(--foreground, #000) 5%, transparent) 100%);
 }
 
 #agy-rhine-canvas .rc-grid {
@@ -545,17 +547,17 @@ html[data-agy-bg="off"] #agy-rhine-canvas {
   opacity: 0.65;
 }
 
-/* Mode: DIAGONAL */
+/* Mode: DIAGONAL & LONE TRAIL BAR LOUVERS */
 #agy-rhine-canvas .rc-bars {
   top: 0;
   right: 0;
   bottom: 0;
-  width: 62vw;
+  width: 68vw;
   background-size: cover;
   background-position: right center;
-  opacity: 0.22;
-  -webkit-mask-image: linear-gradient(108deg, transparent 34%, #000 58%);
-  mask-image: linear-gradient(108deg, transparent 34%, #000 58%);
+  opacity: 0.24;
+  -webkit-mask-image: linear-gradient(315deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 44%, transparent 74%);
+  mask-image: linear-gradient(315deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 44%, transparent 74%);
 }
 #agy-rhine-canvas .rc-diag-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #agy-rhine-canvas .rc-panel-tag {
@@ -565,6 +567,50 @@ html[data-agy-bg="off"] #agy-rhine-canvas {
   font: 600 9px/1 var(--agy-rl-mono);
   letter-spacing: 0.22em;
   color: var(--rc-ink-strong);
+}
+
+/* Mode: LONE TRAIL (Orbital arc, firmament trajectory & celestial glow) */
+#agy-rhine-canvas .rc-lt-glow {
+  inset: 0;
+  background:
+    radial-gradient(520px 520px at 78% 18%, color-mix(in srgb, var(--rc-accent) 16%, transparent) 0%, transparent 68%),
+    radial-gradient(660px 280px at 52% 68%, color-mix(in srgb, var(--rc-accent) 9%, transparent) 0%, transparent 74%);
+}
+#agy-rhine-canvas .rc-lt-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#agy-rhine-canvas .rc-lt-tag {
+  position: absolute;
+  top: 54px;
+  right: 42px;
+  text-align: right;
+  font: 600 9px/1.5 var(--agy-rl-mono);
+  letter-spacing: 0.2em;
+  color: var(--rc-ink-strong);
+}
+#agy-rhine-canvas .rc-lt-tag b {
+  position: static;
+  display: inline-block;
+  color: color-mix(in srgb, var(--rc-accent) 88%, var(--foreground, #fff));
+  font-weight: 700;
+}
+
+/* Mode: PRISM (Obsidian Prism optical light caustics & refraction glass) */
+#agy-rhine-canvas .rc-prism-aurora {
+  inset: 0;
+  background:
+    radial-gradient(62% 50% at 76% 24%, color-mix(in srgb, var(--rc-accent) 14%, transparent) 0%, transparent 72%),
+    radial-gradient(54% 46% at 32% 76%, color-mix(in srgb, #5a8ef0 11%, transparent) 0%, transparent 74%),
+    linear-gradient(128deg, transparent 22%, color-mix(in srgb, var(--rc-accent) 4.5%, transparent) 48%, transparent 72%);
+}
+#agy-rhine-canvas .rc-prism-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 /* Mode: HORIZON */
@@ -682,7 +728,8 @@ html[data-agy-mode="light"] #agy-rhine-canvas .rc-rhine-logo {
   #agy-rhine-canvas .rc-archive-hdr,
   #agy-rhine-canvas .rc-ef-hazard,
   #agy-rhine-canvas .rc-ef-tag,
-  #agy-rhine-canvas .rc-ef-bar { display: none; }
+  #agy-rhine-canvas .rc-ef-bar,
+  #agy-rhine-canvas .rc-lt-tag { display: none; }
 }
 
 /* ── Corner Badges (Hex Console + Mini-Game Pill) ────────────────────────── */

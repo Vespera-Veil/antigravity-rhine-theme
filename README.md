@@ -1,6 +1,6 @@
-# Antigravity Rhine Theme (`antigravity-rhine-theme` v1.1.0)
+# Antigravity Rhine Theme (`antigravity-rhine-theme` v1.1.1)
 
-为 **Antigravity Desktop** 打造的莱茵生命（Rhine Lab）× 终末地（Endfield）美术风格启动动画、CG 场景背景工作台与三合一战术小游戏扩展。
+为 **Antigravity Desktop** 打造的莱茵生命（Rhine Lab）× 终末地（Endfield）美术风格启动动画、高定建筑制图背景工作台与三合一战术小游戏扩展。
 
 核心设计原则：**零外部 npm 依赖、极低侵入（仅 1 行容错挂钩）、纯设计变量（Token-only）主题、0fps 闲置零功耗、完全不影响 Antigravity 正常使用与官方自动更新**。
 
@@ -11,20 +11,21 @@
 - **[dsh-startup-screen](https://github.com/6shenhonghong9/dsh-startup-screen)** by **沈宏宏**（MIT License）—— 交互式六幕访问授权启动动画、液态玻璃底板与音频框架。
 - **[dsh-rhine-splash](https://github.com/Respawn-ID/dsh-rhine-splash)** by **ArtemisFowl (Respawn-ID)**（MIT License）—— 莱茵生命暖白/暖炭黑配色体系、4.5 秒莱茵终端开屏动画、四种退场动效、档案网格背景与窗口切回动效。
 - **[@Map1e-Suk1](https://github.com/Map1e-Suk1)**（PR [#1](https://github.com/soulunamoonyue/antigravity-rhine-theme/pull/1) / [#2](https://github.com/soulunamoonyue/antigravity-rhine-theme/pull/2)）—— CSS GPU `contain` 性能优化、独立透明窗口（`BrowserWindow`）开屏承载、`rhine-splash://` 协议直读与资源按需懒加载架构。
-- **[Aceship/Arknight-Images](https://github.com/Aceship/Arknight-Images)** —— 提供按需下载的公开社区明日方舟背景 CG、莱茵生命立绘头像、源石虫与干员养成材料图标（仅下载到本地 `.gitignore` 忽略目录，不随源码仓库分发）。
+- **[Aceship/Arknight-Images](https://github.com/Aceship/Arknight-Images)** —— 提供按需下载的公开社区莱茵徽标、莱茵干员立绘头像、源石虫与干员养成材料图标（仅下载到本地 `.gitignore` 忽略目录，不随源码仓库分发）。
 
 ---
 
-## v1.1.0 特性亮点
+## v1.1.1 特性亮点
 
-### 1. 一键导入开源素材包 + 自定义背景目录
+### 1. 一键导入开源图标/精灵包 + 可选自定义壁纸目录
 为了兼顾极致的方舟视觉浓度与 GitHub 开源版权合规，仓库内置了无依赖下载器：
-- 双击 **`下载明日方舟素材包.cmd`**（或运行 `npm run fetch-pack`），即可自动从 `Aceship/Arknight-Images` 拉取 30 项精选素材到 `assets/packs/arknights/`（含 6 张莱茵生命/孤星/星门 CG、莱茵徽标、塞雷娅/星源/伊芙利特/白面鸮头像、源石虫与 2048 材料图标）。
-- 也可以把任意喜欢的壁纸/CG（`.png/.jpg/.webp`）直接放入 `assets/packs/custom/`，并在控制台将场景切换为「自定义目录」。
+- 双击 **`下载明日方舟素材包.cmd`**（或运行 `npm run fetch-pack`），即可自动从 `Aceship/Arknight-Images` 拉取 **24 项高可用图标与精灵** 到 `assets/packs/arknights/`（含莱茵徽标、塞雷娅/星源/伊芙利特/白面鸮头像、职业图标、源石虫与 2048 养成材料图标）。
+- 如想用个人壁纸作底图，也可将任意 `.png/.jpg/.webp` 放入 `assets/packs/custom/`，在控制台切到「自定义壁纸」并可配合柔化滑块调节。
 
-### 2. 背景景深质感 & 悬浮源石尘埃微光
-- 新增 **`scene` 场景原画模式**：叠加对比护眼渐变压暗层，支持 **场景浓度（10%–75%）** 与 **景深柔化（0–16px）** 实时滑块调节，亮暗双模式下聊天文本依然锐利可读。
-- 新增 **悬浮源石尘埃微光粒子层**：轻柔漂浮与轻微鼠标视差，窗口失焦/隐藏或开启省电降噪时自动 `cancelAnimationFrame` 休眠（严格 0fps）。
+### 2. 高定建筑制图 & 光学棱镜背景（告别刺眼原画直铺）
+- **孤星轨道天穹 (`lone-trail` · 推荐)**：天体轨道圆弧、天穹穿刺轨迹线、右下角羽化建筑光栅与 `ALTITUDE 6000M // FIRMAMENT` 遥测文字，兼顾极高美感与聊天文字清晰度。
+- **黑曜石棱镜极光 (`prism`)**：灵感源自 Obsidian Prism，轻薄丝滑的双色折射极光晕与细锐玻璃光束。
+- **莱茵建筑光栅 (`diagonal`) / 档案图纸 (`grid`) / 终末地工业协议 (`endfield`) / 地平线测绘 (`horizon`) / 素净网格 (`plain`)**，支持滑动条一键控制 **背景氛围强度**，并搭配悬浮源石尘埃微光粒子层（窗口切后台自动 0fps 休眠）。
 
 ### 3. 三大美学底色 × 五套强调色 × 六套档案背景
 - **底色质感**：莱茵暖白/暖炭黑 (`warm`)、黑曜石深邃冷调 (`obsidian`)、终末地工业深炭 (`endfield`)、中性灰 (`neutral`)、保留原版 (`official`)。
@@ -33,9 +34,9 @@
 ### 4. 三合一等待摸鱼小游戏（`Alt + Shift + G`）
 按需懒加载，关闭游戏窗或应用切后台时严格 **0fps 零耗电**，内置合成音效与静音开关：
 - **源石防线（2.5D 塔防）**：2.5D 立体高台、旋转红门与蓝色护盾基地、塞雷娅/星源/伊芙利特/白面鸮头像与源石虫精灵、攻击飘字与爆裂粒子；干员蓄满 **SP 技力条** 后可点击释放急救回费、超载连射、炎爆灼烧或全域共鸣减速大招！
-- **贪吃源石虫 / 祀画的龙（双皮肤彩蛋）**：
-  - **源石虫皮肤**：工业甲板 + 源石虫精灵，吞食源石结晶与限时酸液源石！
-  - **终末地·祀画的龙皮肤**：高度还原《明日方舟：终末地》「祀」的宣纸水墨画卷、朱红「祀」字印章与灵魂简笔画龙——毛笔飞白墨身、划水小短腿、会追着灯笼转动的圆溜溜眼睛，吞食暖黄**纸灯笼**与限时青绿**油纸伞**！
+- **一排源石虫 / 祀最帅气的龙（双皮肤彩蛋）**：
+  - **一排源石虫皮肤**：一整队大带小的源石虫排成纵队蠕动前行（每隔 4 只还会跟一只酸液源石虫！），吞食源石结晶与限时高分酸液源石！
+  - **终末地·祀最帅气的龙皮肤**：对照《明日方舟：终末地》「祀」的宣纸水墨画卷、朱红「祀」字印章与灵魂简笔画龙——毛笔飞白墨身、划水小短腿、会追着灯笼转动的圆溜溜眼睛，吞食暖黄**纸灯笼**与限时青绿**油纸伞**！
 - **材料 2048**：把方舟干员养成材料（源岩 → 固源岩 → 异铁 → 酮阵列 → D32钢 → 双极纳米片 → 聚合剂 → 至纯源石）做成阶梯合成矩阵。
 
 ### 5. 双模式启动动画 + 直播级 AI 任务遥测 + 兼容工作台（`Alt + Shift + R`）

@@ -17,14 +17,6 @@ const CUSTOM_DIR = path.join(ROOT, 'assets', 'packs', 'custom');
 const RAW_BASE = 'https://raw.githubusercontent.com/Aceship/Arknight-Images/main/';
 
 const ASSETS = [
-  // Rhine Lab / Lone Trail backgrounds
-  { dest: 'bg/rhine-indoor.png',   src: 'avg/backgrounds/38_g5_rhinelab_indoor.png' },
-  { dest: 'bg/rhine-corridor.png', src: 'avg/backgrounds/38_g3_rhinelab_corridor.png' },
-  { dest: 'bg/rhine-meeting.png',  src: 'avg/backgrounds/38_g1_rhinemeetingroom.png' },
-  { dest: 'bg/rhine-ecolab.png',   src: 'avg/backgrounds/38_g10_ecolab.png' },
-  { dest: 'bg/lone-trail-sky.png', src: 'avg/backgrounds/38_g21_skystarry_L1.png' },
-  { dest: 'bg/stargate.png',       src: 'avg/backgrounds/40_g4_stargate_on.png' },
-
   // Faction emblem
   { dest: 'factions/logo_rhine.png', src: 'factions/logo_rhine.png' },
 
@@ -141,7 +133,7 @@ async function main() {
   });
 
   const manifest = {
-    version: '1.1.0',
+    version: '1.1.1',
     source: 'https://github.com/Aceship/Arknight-Images',
     licenseNote: 'Game artwork/assets belong to Hypergryph / Studio Montagne / Yostar. Local non-commercial use only.',
     updatedAt: new Date().toISOString(),

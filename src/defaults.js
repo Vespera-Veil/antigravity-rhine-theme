@@ -78,17 +78,17 @@
     accentColor: '#e46f24',
     base: 'warm',                 // 'warm' | 'obsidian' | 'endfield' | 'neutral' | 'official'
     uiDetails: true,              // top accent hairline, subtle dot-grid backdrop, chamfered feel
-    chatBackground: 'random',     // 'scene' | 'grid' | 'diagonal' | 'horizon' | 'endfield' | 'plain' | 'random' | 'off'
-    bgScene: 'rhine-indoor',      // 'rhine-indoor' | 'rhine-corridor' | 'rhine-meeting' | 'rhine-ecolab' | 'lone-trail-sky' | 'stargate' | 'custom' | 'random'
-    bgOpacity: 0.36,              // 场景原画不透明度 (0.10 - 0.75)
-    bgBlur: 2,                    // 场景原画柔化模糊 (0 - 16 px)
+    chatBackground: 'lone-trail', // 'lone-trail' | 'diagonal' | 'grid' | 'prism' | 'endfield' | 'horizon' | 'plain' | 'custom' | 'random' | 'off'
+    bgScene: 'rhine-indoor',      // legacy preserved
+    bgOpacity: 0.85,              // 背景氛围强度 (0.15 - 1.00)
+    bgBlur: 2,                    // 自定义壁纸柔化模糊 (0 - 16 px)
     bgParticles: true,            // 轻量悬浮源石尘埃微光粒子
 
     // Live task feedback & mini-games
     taskFeedback: true,           // 顶部流光识别线 + 运行计时 + 完成浮窗通知
     taskSound: true,              // 任务完成轻提示音
     miniGameEnabled: true,        // 莱茵终端小游戏盒 (Alt+Shift+G)
-    snakeSkin: 'slug',            // 'slug' (源石虫) | 'si_dragon' (终末地祀画的龙)
+    snakeSkin: 'slug',            // 'slug' (一排源石虫) | 'si_dragon' (终末地·祀最帅气的龙)
     gameSound: true,              // 小游戏合成音效
 
     // Resume / tray-restore effects
@@ -178,9 +178,10 @@
       : DEFAULTS.accentColor;
     out.base = pickEnum(src.base, ['warm', 'obsidian', 'endfield', 'neutral', 'official'], DEFAULTS.base);
     out.uiDetails = src.uiDetails !== undefined ? Boolean(src.uiDetails) : DEFAULTS.uiDetails;
-    out.chatBackground = pickEnum(src.chatBackground, ['scene', 'grid', 'diagonal', 'horizon', 'endfield', 'plain', 'random', 'off'], DEFAULTS.chatBackground);
+    const rawBg = src.chatBackground === 'scene' ? 'lone-trail' : src.chatBackground;
+    out.chatBackground = pickEnum(rawBg, ['lone-trail', 'diagonal', 'grid', 'prism', 'endfield', 'horizon', 'plain', 'custom', 'random', 'off'], DEFAULTS.chatBackground);
     out.bgScene = pickEnum(src.bgScene, ['rhine-indoor', 'rhine-corridor', 'rhine-meeting', 'rhine-ecolab', 'lone-trail-sky', 'stargate', 'custom', 'random'], DEFAULTS.bgScene);
-    out.bgOpacity = clampNum(src.bgOpacity, 0.1, 0.75, DEFAULTS.bgOpacity);
+    out.bgOpacity = clampNum(src.bgOpacity, 0.15, 1.0, DEFAULTS.bgOpacity);
     out.bgBlur = clampNum(src.bgBlur, 0, 16, DEFAULTS.bgBlur);
     out.bgParticles = src.bgParticles !== undefined ? Boolean(src.bgParticles) : DEFAULTS.bgParticles;
 
