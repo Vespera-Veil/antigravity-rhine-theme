@@ -255,6 +255,34 @@ function resolveAppVersion(electron) {
   }
 }
 
+const sshHubSessions = new WeakSet();
+const packProtocolSessions = new WeakSet();
+let fromPartitionHooked = false;
+
+function trackSshSessions(electron) {
+  if (fromPartitionHooked) return;
+  try {
+    const sesApi = electron && electron.session;
+    if (!sesApi || typeof sesApi.fromPartition !== 'function') return;
+    const origFromPartition = sesApi.fromPartition.bind(sesApi);
+    sesApi.fromPartition = function (partition, options) {
+      const ses = origFromPartition(partition, options);
+      if (ses && typeof partition === 'string' && partition.startsWith('persist:ssh-')) {
+        sshHubSessions.add(ses);
+      }
+      return ses;
+    };
+    fromPartitionHooked = true;
+  } catch (err) {
+    console.warn('[agy-rhine] fromPartition tracker skipped:', err.message);
+  }
+}
+
+function isHubSession(electron, ses) {
+  if (!electron || !electron.session || !ses) return true;
+  return ses === electron.session.defaultSession || sshHubSessions.has(ses);
+}
+
 /* ── Window & WebContents Helpers ────────────────────────────────────────── */
 function resolveHubContents(electron, win) {
   if (!win || win.isDestroyed?.()) return null;
@@ -266,7 +294,7 @@ function resolveHubContents(electron, win) {
     for (const child of children) {
       const wc = child && child.webContents;
       if (!wc || wc.isDestroyed?.()) continue;
-      if (!electron.session || wc.session === electron.session.defaultSession) {
+      if (isHubSession(electron, wc.session)) {
         return wc;
       }
     }
@@ -855,13 +883,12 @@ function handleAssetProtocolPath(pathname) {
   });
 }
 
-let defaultPackProtocolReady = false;
-function ensureDefaultPackProtocol(electron) {
-  if (defaultPackProtocolReady) return true;
+function ensurePackProtocolForSession(ses) {
+  if (!ses) return false;
+  if (packProtocolSessions.has(ses)) return true;
   try {
     if (!schemePrivilegedRegistered || typeof Response !== 'function') return false;
-    const ses = electron && electron.session && electron.session.defaultSession;
-    if (!ses || !ses.protocol || typeof ses.protocol.handle !== 'function') return false;
+    if (!ses.protocol || typeof ses.protocol.handle !== 'function') return false;
     ses.protocol.handle(SPLASH_SCHEME, (request) => {
       try {
         const u = new URL(request.url);
@@ -872,12 +899,17 @@ function ensureDefaultPackProtocol(electron) {
         return new Response('Error', { status: 500 });
       }
     });
-    defaultPackProtocolReady = true;
+    packProtocolSessions.add(ses);
     return true;
   } catch (err) {
-    console.warn('[agy-rhine] Default session pack protocol skipped:', err.message);
+    console.warn('[agy-rhine] Session pack protocol skipped:', err.message);
     return false;
   }
+}
+
+function ensureDefaultPackProtocol(electron) {
+  const ses = electron && electron.session && electron.session.defaultSession;
+  return ensurePackProtocolForSession(ses);
 }
 
 function ensureSplashProtocol(electron) {
@@ -1563,13 +1595,16 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
       }
     } catch (_) {}
 
+    trackSshSessions(electron);
+
     electron.app.on('web-contents-created', (_event, contents) => {
       try {
         if (!contents || typeof contents.getType !== 'function') return;
         const type = contents.getType();
-        // Only target main Hub WebContents on defaultSession, never <webview>, devtools, or guest partitions
+        // Target main Hub WebContents on defaultSession and SSH window sessions (persist:ssh-*),
+        // never <webview>, devtools, prompts, or guest partitions
         if (type === 'webview' || type === 'remote' || type === 'backgroundPage') return;
-        if (electron.session && contents.session !== electron.session.defaultSession) return;
+        if (!isHubSession(electron, contents.session)) return;
 
         trackedHubContents.add(contents);
         contents.once?.('destroyed', () => trackedHubContents.delete(contents));
@@ -1721,6 +1756,7 @@ function buildInitialHubAssets(cfg, willSplash, supportsNativeRhineOverlay) {
             const willSplash = overlayActive ? false : shouldPlaySplashNow(cfg);
             const supportsNativeRhineOverlay = ensureSplashProtocol(electron);
             ensureDefaultPackProtocol(electron);
+            ensurePackProtocolForSession(contents.session);
 
             // Clear old inserted CSS on reload so edits take effect cleanly
             for (const key of cssKeys) {
